@@ -39,7 +39,6 @@
 |---|---|---|---|---|---|
 | S-03 | `#!fun` 经 tcc 编译 | DEFERRED | P2 | 先做数值/字符串/函数/控制流子集，再做模块导入 | `art/notes/todo.md` |
 | S-05 | create-fun-app 脚手架 | OPEN | P3 | Fun 后端 + z-data 前端 + 一体发布 | `art/notes/todo.md` |
-| S-06 | 用 fun-ui 重写 funide | OPEN | P3 | 新 IDE 替代旧 funide | `art/notes/todo.md` |
 | S-07 | funcally AI agent | OPEN | P3 | 基于沙箱、CLI、HTTP 的 agent | `art/notes/todo.md` |
 | S-09 | 流式/交互式子进程 stdio | OPEN | P2 | 管道交给子进程并边跑边读写；进程树终止见 S-12，Windows Unicode 见 S-13 | `docs/standard-library.zh.md` 的子进程一节 |
 | S-10 | jsbox 网络与挂载隔离 | OPEN | P2 | Linux bubblewrap/nsjail 网络与挂载隔离（S-02 剩余） | `src/prj/fun/jsbox/README.md` |
@@ -78,6 +77,7 @@
 | ID | 事项 | 状态 | 说明 |
 |---|---|---|---|
 | S-02 | jsbox 沙箱运行器 | DONE | `fun-jsbox` 为唯一沙箱边界；Linux seccomp-bpf、Windows Job Object、macOS sandbox profile、桥接与测试已交付。剩余拆 S-10/S-11。 |
+| S-06 | 用 fun-ui 重写 funide | DONE | IDE2：Fun 页面 + IDE2 调试器（`funcmd-ide2`）+ fun-ui 桥接与原生宿主；浏览器宿主与 GTK3/WebKitGTK、WKWebView 原生窗口在 Linux x86_64/arm64 与 macOS 上可用。旧 Delphi IDE 保留为 Windows 选项。 |
 | P-01 | 平台/并发：worker 模型 | DONE | worker 独立解析 AST/CEnv，跨线程只走字符串/FD；`Shared`/`Channel`/`onDone`/`workerMapLimit`、常驻池与协作式取消已落地；5 个发布平台 CI 跑 `lib-worker-test`，发布包附带 fun-mt。 |
 | P-17 | LoongArch64/riscv64 `fun-mt` | DONE | 交叉脚本支持 `FUN_THREADS=1`，两架构 qemu 下 `lib-worker-test` 72/72；CI 构建、测试并打包为 `fun-mt`。 |
 | S-04 | 站点 PHP 用 Fun 重写 | DONE | 页面与接口全部迁到 Fun，PHP-FPM 停用，nginx 反代旧 URL。 |
@@ -122,7 +122,8 @@
 - 2026-11-29：发布 9.5.8。新增 `smtp` 与 `tls` 客户端、`UUID7`、`PathMatch`、
   `UrlParse`/`UrlBuild`、worker 常驻池与协作式取消；`getapi` 支持 musl 库名
   解析与 Unix 宽字符串；linux-x64/arm64 发布产物改为 glibc 2.17/2.28 容器
-  构建。回归 `143/143`，加载 `86/92`。
+  构建。S-06 完成：fun-ui 重写的 IDE2 已覆盖浏览器与原生窗口，Linux
+  x86_64/arm64 与 macOS 均可用。回归 `143/143`，加载 `86/92`。
 - 2026-11-23：linux-x64 发布产物的 glibc 地板从 2.34 降到 2.17（manylinux2014
   容器构建，PCRE/libffi 静态链入），linux-arm64 降到 2.28（manylinux_2_28），
   覆盖麒麟 V10 / 统信 UOS；FPC 安装补齐 utils-fpcmkcfg 与 ppc 编译器链接；
