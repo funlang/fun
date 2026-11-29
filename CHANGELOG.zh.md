@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [9.5.8] - 2026-11-29
+
 - 新增 `smtp`：发信客户端。`smtp.open(host, port, opts)` 建立会话（EHLO、经
   `tls` 模块的 STARTTLS 升级、按服务端通告选择 AUTH PLAIN/LOGIN），
   `session.send(from, tos, msg)` 投递信封与 DATA，`smtp.message(opts)` 以纯函数

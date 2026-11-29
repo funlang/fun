@@ -6,6 +6,8 @@ This project records notable changes in the style of [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [9.5.8] - 2026-11-29
+
 - `smtp` adds a mail-sending client: `smtp.open(host, port, opts)` builds a
   session (EHLO, STARTTLS via the `tls` module, AUTH PLAIN/LOGIN chosen from
   the server's advertisement), `session.send(from, tos, msg)` delivers the
