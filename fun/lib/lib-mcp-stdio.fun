@@ -43,36 +43,54 @@ end fun;
 class McpStdioServer(srv)
   var srv = srv;
 
-  // reads stdin lines until EOF; empty lines are skipped, invalid JSON
-  // answers -32700 and keeps the loop alive
+  // FFI builds read the std handle directly: the RTL line reader binds to
+  // the console on Windows and never sees a redirected stdin, where it
+  // would block forever. No-FFI (POSIX safe) builds fall back to it.
   fun run()
-    var ok = true;
-    var line = 'line'.input(ok: ok);
-    while ok do
-      if line <> '' then
-        var msg = nil;
-        var bad = '';
-        try
-          // strict mode: lenient getJson silently FD-parses garbage
-          msg = line.getJson(json: 2);
-        except
-          bad = _lastErrorText();
-        end try;
-        if bad <> '' then
-          _emit(srv.replyError(nil, McpParseError, 'Parse error'));
-          _stderrLine('mcp: invalid JSON line: ' & bad);
-        else
-          try
-            var resp = srv.handle(msg);
-            if resp <> nil then _emit(resp); end if;
-          except
-            _emit(srv.replyError(nil, McpInvalidRequest, 'Invalid request'));
-            _stderrLine('mcp: invalid request: ' & _lastErrorText());
-          end try;
-        end if;
-      end if;
-      line = 'line'.input(ok: ok);
-    end do;
+    var rdr = nil;
+    try
+      rdr = io.stdin();
+    except
+      rdr = nil;
+    end try;
+    if rdr <> nil then
+      var sc = io.scanner(rdr);
+      while sc.scan() do
+        handleLine(sc.text());
+      end do;
+      if sc.err() <> nil then _stderrLine('mcp: stdin read error: ' & sc.err()); end if;
+    else
+      var ok = true;
+      var line = 'line'.input(ok: ok);
+      while ok do
+        handleLine(line);
+        line = 'line'.input(ok: ok);
+      end do;
+    end if;
+  end fun;
+
+  fun handleLine(line)
+    if line = '' then return; end if;
+    var msg = nil;
+    var bad = '';
+    try
+      // strict mode: lenient getJson silently FD-parses garbage
+      msg = line.getJson(json: 2);
+    except
+      bad = _lastErrorText();
+    end try;
+    if bad <> '' then
+      _emit(srv.replyError(nil, McpParseError, 'Parse error'));
+      _stderrLine('mcp: invalid JSON line: ' & bad);
+    else
+      try
+        var resp = srv.handle(msg);
+        if resp <> nil then _emit(resp); end if;
+      except
+        _emit(srv.replyError(nil, McpInvalidRequest, 'Invalid request'));
+        _stderrLine('mcp: invalid request: ' & _lastErrorText());
+      end try;
+    end if;
   end fun;
 end class;
 
