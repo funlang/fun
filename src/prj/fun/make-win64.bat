@@ -124,4 +124,26 @@ if not exist units-mt mkdir units-mt
 del /q units-mt\*.ppu units-mt\*.o units-mt\*.or 2>nul
 echo FUN_THREADS=1 - building funcmd-mt.exe ^(workers^).
 :mt_ready
-%dcc% funcmd.dpr -B -Sd -O2 -Ooregvar -Xs -Twin64 -dWin64 -d_B_ -d_C_ -dWinCOMx %HASH% %TRACEBACK% %REGEX% %FFI% %SAFE_FLAGS% %SAFE_OUT% %SAFE_UNITS% %MT_FLAGS% %MT_OUT% %MT_UNITS% -Fu..\..\lib
+rem FUN_IDE2=1 builds funcmd-ide2.exe: workers plus the debugger core in
+rem lib/debugger.pas. Windows supplies threads without the Unix cthreads unit.
+set "IDE2_FLAGS="
+set "IDE2_OUT="
+set "IDE2_UNITS="
+if /i not "%FUN_IDE2%"=="1" goto :ide2_ready
+if defined SAFE_LEVEL (
+  echo FUN_IDE2=1 cannot be combined with SAFE=...; build them separately. 1>&2
+  exit /b 2
+)
+if /i "%FUN_THREADS%"=="1" (
+  echo FUN_IDE2=1 already includes threads; do not set FUN_THREADS=1. 1>&2
+  exit /b 2
+)
+set "IDE2_FLAGS=-dIDE2 -dFunThreads"
+if not defined TRACEBACK set "TRACEBACK=-dFunTraceback"
+set "IDE2_OUT=-ofuncmd-ide2.exe"
+set "IDE2_UNITS=-FUunits-ide2"
+if not exist units-ide2 mkdir units-ide2
+del /q units-ide2\*.ppu units-ide2\*.o units-ide2\*.or 2>nul
+echo FUN_IDE2=1 - building funcmd-ide2.exe ^(debugger^).
+:ide2_ready
+%dcc% funcmd.dpr -B -Sd -O2 -Ooregvar -Xs -Twin64 -dWin64 -d_B_ -d_C_ -dWinCOMx %HASH% %TRACEBACK% %REGEX% %FFI% %SAFE_FLAGS% %SAFE_OUT% %SAFE_UNITS% %MT_FLAGS% %MT_OUT% %MT_UNITS% %IDE2_FLAGS% %IDE2_OUT% %IDE2_UNITS% -Fu..\..\lib
