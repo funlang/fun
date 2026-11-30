@@ -75,6 +75,13 @@ type
   CRune = class(CRun)
   public
     row: fun.int;
+    {$IfDef IDE2}
+    // Debugger path cache: index into the active breakpoint file list and the
+    // generation it was resolved against. The trace hook then compares two
+    // integers per statement instead of expanding and building a path string.
+    dbgFileId: fun.int;
+    dbgGen: fun.int;
+    {$EndIf}
   end;
   
   CRuna = class(CRune)

@@ -41,6 +41,25 @@ type
   TDebugStatus = (dsIdle, dsRunning, dsPaused, dsDone, dsError, dsStopped);
   TDebugMode   = (dmGo, dmInto, dmOver, dmOut);
 
+  TBreakpointRec = record
+    fileId: fun.int;
+    line: fun.int;
+  end;
+
+  // An immutable breakpoint snapshot. The trace hook reads the current
+  // snapshot pointer without a lock; a change builds a new snapshot and the
+  // old one stays alive until the session is destroyed, so a worker in the
+  // middle of a comparison never touches freed memory.
+  TBreakpointSet = class
+  public
+    files: array of fun.str;      // normalized path key, index = file id
+    recs: array of TBreakpointRec;
+    count: fun.int;
+    gen: fun.int;
+    function IndexOfFile(const key: fun.str): fun.int;
+    function Has(fileId, line: fun.int): Boolean;
+  end;
+
   TDebugSession = class(CBase, IDebugSink)
   private
     FLock: TRTLCriticalSection;
@@ -50,7 +69,9 @@ type
     FMode: TDebugMode;
     FLastOver: CNode;
     FCurNode: CNode;
-    FBreakpoints: TStringList;
+    FStartDepth: fun.int;
+    FBP: TBreakpointSet;
+    FBPGarbage: TList;
     FCommands: TStringList;
     FEvents: TStringList;
     FStop: Boolean;
@@ -59,9 +80,9 @@ type
     procedure AddEventLocked(const json: fun.str);
     procedure AddEvent(const json: fun.str);
     function PopCommand(out cmd: fun.str): Boolean;
-    function BreakKey(const fn: fun.str; line: fun.int): fun.str;
     function BreakpointHit(n: CNode): Boolean;
     procedure ApplyBreakpoint(const fn: fun.str; line: fun.int; on: fun.bool);
+    procedure ClearBreakpoints;
     function EvalText(const expr: fun.str): fun.str;
     procedure Pause(n: CNode; const reason: fun.str);
     function StatusName: fun.str;
@@ -148,6 +169,39 @@ begin
   if n is CRune then result := CRune(n).row;
 end;
 
+// One path spelling for both sides. Script modules already store
+// ExpandFileName output, but the page can still send a relative path, and on
+// Windows the filesystem is case-insensitive while string comparison is not.
+function NormalizePath(const fn: fun.str): fun.str;
+begin
+  result := fn;
+  try
+    result := ExpandFileName(result);
+  except
+  end;
+  {$IfDef MSWINDOWS}
+  result := LowerCase(result);
+  {$EndIf}
+end;
+
+function TBreakpointSet.IndexOfFile(const key: fun.str): fun.int;
+var
+  i: fun.int;
+begin
+  for i := 0 to Length(files) - 1 do
+    if files[i] = key then exit(i);
+  result := -1;
+end;
+
+function TBreakpointSet.Has(fileId, line: fun.int): Boolean;
+var
+  i: fun.int;
+begin
+  for i := 0 to count - 1 do
+    if (recs[i].fileId = fileId) and (recs[i].line = line) then exit(True);
+  result := False;
+end;
+
 function FunNameOfNode(n: CNode): fun.str;
 var
   f: CFun;
@@ -173,8 +227,8 @@ begin
   inherited Create;
   InitCriticalSection(FLock);
   FWake := RTLEventCreate;
-  FBreakpoints := TStringList.Create;
-  FBreakpoints.CaseSensitive := False;
+  FBP := TBreakpointSet.Create;
+  FBPGarbage := TList.Create;
   FCommands := TStringList.Create;
   FEvents := TStringList.Create;
   FStatus := dsIdle;
@@ -182,9 +236,14 @@ begin
 end;
 
 destructor TDebugSession.Destroy;
+var
+  i: fun.int;
 begin
   if FWake <> nil then RTLEventDestroy(FWake);
-  FBreakpoints.Free;
+  for i := 0 to FBPGarbage.Count - 1 do
+    TBreakpointSet(FBPGarbage[i]).Free;
+  FBPGarbage.Free;
+  FBP.Free;
   FCommands.Free;
   FEvents.Free;
   DoneCriticalSection(FLock);
@@ -239,51 +298,100 @@ begin
   end;
 end;
 
-function TDebugSession.BreakKey(const fn: fun.str; line: fun.int): fun.str;
-var
-  s: fun.str;
-begin
-  s := fn;
-  try
-    s := ExpandFileName(s);
-  except
-  end;
-  result := LowerCase(s) + #1 + IntToStr(line);
-end;
-
 function TDebugSession.BreakpointHit(n: CNode): Boolean;
 var
-  fn: fun.str;
-  key: fun.str;
+  p: TBreakpointSet;
+  r: CRune;
+  id: fun.int;
 begin
-  // Fast path for the common case: no breakpoints, no path work per node.
-  if FBreakpoints.Count = 0 then exit(False);
-  fn := FileOfNode(n);
-  if fn = '' then exit(False);
-  key := BreakKey(fn, LineOfNode(n));
-  EnterCriticalSection(FLock);
-  try
-    result := FBreakpoints.IndexOf(key) >= 0;
-  finally
-    LeaveCriticalSection(FLock);
+  result := False;
+  p := FBP;
+  // No lock and no string work on the hot path. A snapshot is only published
+  // after it is fully built, and old snapshots stay alive until Destroy, so
+  // this read never sees a partial or freed set.
+  if (p = nil) or (p.count = 0) then exit;
+  if not (n is CRune) then exit;
+  r := CRune(n);
+  id := r.dbgFileId;
+  if r.dbgGen <> p.gen then
+  begin
+    id := p.IndexOfFile(NormalizePath(FileOfNode(n)));
+    r.dbgFileId := id;
+    r.dbgGen := p.gen;
   end;
+  if id < 0 then exit;
+  result := p.Has(id, r.row);
 end;
 
 procedure TDebugSession.ApplyBreakpoint(const fn: fun.str; line: fun.int; on: fun.bool);
 var
   key: fun.str;
-  i: fun.int;
+  i, n, fileId: fun.int;
+  cur, nxt: TBreakpointSet;
+  found: Boolean;
 begin
-  key := BreakKey(fn, line);
+  key := NormalizePath(fn);
   EnterCriticalSection(FLock);
   try
-    i := FBreakpoints.IndexOf(key);
+    cur := FBP;
+    fileId := cur.IndexOfFile(key);
+    found := False;
+    if fileId >= 0 then
+      for i := 0 to cur.count - 1 do
+        if (cur.recs[i].fileId = fileId) and (cur.recs[i].line = line) then
+        begin
+          found := True;
+          break;
+        end;
+    if on = found then exit;
+
+    nxt := TBreakpointSet.Create;
+    nxt.gen := cur.gen + 1;
+    nxt.files := Copy(cur.files, 0, Length(cur.files));
+    if on and (fileId < 0) then
+    begin
+      fileId := Length(nxt.files);
+      SetLength(nxt.files, fileId + 1);
+      nxt.files[fileId] := key;
+    end;
     if on then
     begin
-      if i < 0 then FBreakpoints.Add(key);
+      SetLength(nxt.recs, cur.count + 1);
+      if cur.count > 0 then
+        Move(cur.recs[0], nxt.recs[0], cur.count * SizeOf(TBreakpointRec));
+      nxt.recs[cur.count].fileId := fileId;
+      nxt.recs[cur.count].line := line;
+      nxt.count := cur.count + 1;
     end
-    else if i >= 0 then
-      FBreakpoints.Delete(i);
+    else
+    begin
+      SetLength(nxt.recs, cur.count);
+      n := 0;
+      for i := 0 to cur.count - 1 do
+        if not ((cur.recs[i].fileId = fileId) and (cur.recs[i].line = line)) then
+        begin
+          nxt.recs[n] := cur.recs[i];
+          Inc(n);
+        end;
+      nxt.count := n;
+    end;
+    FBP := nxt;
+    FBPGarbage.Add(cur);
+  finally
+    LeaveCriticalSection(FLock);
+  end;
+end;
+
+procedure TDebugSession.ClearBreakpoints;
+var
+  nxt: TBreakpointSet;
+begin
+  EnterCriticalSection(FLock);
+  try
+    nxt := TBreakpointSet.Create;
+    nxt.gen := FBP.gen + 1;
+    FBPGarbage.Add(FBP);
+    FBP := nxt;
   finally
     LeaveCriticalSection(FLock);
   end;
@@ -403,6 +511,7 @@ var
   op, rest, id, expr: fun.str;
 begin
   FCurNode := n;
+  if FEnv <> nil then FStartDepth := FEnv.callDepth else FStartDepth := 0;
   snap := MakePausedEvent(n, reason);
   EnterCriticalSection(FLock);
   try
@@ -415,7 +524,7 @@ begin
   repeat
     // A timed wait keeps a broken UI from parking the worker forever. Commands
     // and a stop request both set the event, so the normal path wakes at once.
-    RTLEventWaitFor(FWake, 200);
+    RTLEventWaitFor(FWake, 50);
     RTLEventResetEvent(FWake);
 
     EnterCriticalSection(FLock);
@@ -490,14 +599,7 @@ begin
           end;
         end
         else if op = 'bpclear' then
-        begin
-          EnterCriticalSection(FLock);
-          try
-            FBreakpoints.Clear;
-          finally
-            LeaveCriticalSection(FLock);
-          end;
-        end
+          ClearBreakpoints
         else if op = 'stop' then
         begin
           EnterCriticalSection(FLock);
@@ -537,12 +639,7 @@ begin
     FReportedStart := True;
     fn := FileOfNode(n);
     row := LineOfNode(n);
-    EnterCriticalSection(FLock);
-    try
-      bpCount := FBreakpoints.Count;
-    finally
-      LeaveCriticalSection(FLock);
-    end;
+    bpCount := FBP.count;
     AddEvent('{"type":"started","file":' + JsonStr(fn) +
              ',"line":' + IntToStr(row) +
              ',"breakpoints":' + IntToStr(bpCount) + '}');
@@ -557,7 +654,11 @@ procedure TDebugSession.DebugTraced(env: CEnv; n: CNode; tracing: fun.bool);
 begin
   if FFinished then exit;
   if FStop then raise ECancelled.Create('stopped');
+  // The same CRune node instance runs again in a recursive callee. Compare
+  // the call depth too, so Step Over only stops once control is back in (or
+  // above) the frame where the user pressed the key.
   if (FLastOver <> nil) and (n = FLastOver) and
+     (env.callDepth <= FStartDepth) and
      ((FMode = dmOver) or ((FMode = dmOut) and not tracing)) then
     Pause(n, 'step');
 end;
@@ -614,12 +715,8 @@ begin
   end;
   if op = 'bpclear' then
   begin
-    EnterCriticalSection(FLock);
-    try
-      FBreakpoints.Clear;
-    finally
-      LeaveCriticalSection(FLock);
-    end;
+    ClearBreakpoints;
+    RTLEventSetEvent(FWake);
     exit;
   end;
   EnterCriticalSection(FLock);
