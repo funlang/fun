@@ -11,7 +11,7 @@
 
 - **版本**：9.5.8，`src/core/version.inc` 的 `funRelease = '9.5.8'`。
 - **回归**：Linux `143/143`（`sh fun/test/run-linux-regression.sh`）。
-- **标准库**：`fun/lib` 共 122 个 `.fun`，92 个候选模块，本机可加载 86 个
+- **标准库**：`fun/lib` 共 125 个 `.fun`，95 个候选模块，本机可加载 89 个
   （`sh fun/test/lib-loadcheck.sh`；6 个 FAIL 为 Windows 概念、raw socket 或 macOS 后端）。
 - **平台**：Linux x86_64 / arm64、macOS x64 / arm64、Windows x64（FPC）；
   Delphi/Win32 人工验证。LoongArch64 / riscv64 为预发布目标。

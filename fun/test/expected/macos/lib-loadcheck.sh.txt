@@ -46,6 +46,9 @@ LOAD  lib-json
 LOAD  lib-jsonrpc
 LOAD  lib-match
 LOAD  lib-math
+LOAD  lib-mcp-http
+LOAD  lib-mcp-stdio
+LOAD  lib-mcp
 LOAD  lib-md5
 FAIL  lib-message            fun/lib/lib-message.fun:12: getapi: cannot load library "use
 LOAD  lib-orm-cte
@@ -91,4 +94,4 @@ LOAD  tls
 LOAD  toml
 LOAD  uuid
 
-loaded=86 failed=6
+loaded=89 failed=6
