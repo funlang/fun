@@ -17,6 +17,7 @@ Windows、raw socket 或仅 macOS 的后端。
 - [UUID](#uuid)
 - [Cron 调度](#cron-调度)
 - [HTTP 辅助](#http-辅助)
+- [MCP](#mcp)
 - [环境变量](#环境变量)
 - [命令行程序](#命令行程序)
 - [文件系统](#文件系统)
@@ -38,7 +39,7 @@ Windows、raw socket 或仅 macOS 的后端。
 - **集合 / 算法**：`lib-set`、`lib-tree`、`lib-stack`、`lib-dyns`、`lib-math`、`lib-bnf`
 - **文本**：`lib-string`、`lib-regex`、`lib-match`、`lib-unicode`
 - **系统 / IO**：`lib-file`、`lib-os`、`lib-host`、`lib-path`、`lib-stream`、`lib-input`、`lib-zlib`、`lib-sse-compress`、`env`、`cli`、`fs`、`io`、`process`、`logging`、`runtime`、`cron`、`lib-time`、`lib-cmdline`、`lib-proc`
-- **网络**：`lib-winsock`、`lib-netif`、`lib-icmp`、`lib-ajax`、`lib-jsonrpc`、`http-server`、`http-client`、`http-auth`、`http-bearer`、`http-cors`、`http-multipart`、`http-session`、`jwt`
+- **网络**：`lib-winsock`、`lib-netif`、`lib-icmp`、`lib-ajax`、`lib-jsonrpc`、`http-server`、`http-client`、`http-auth`、`http-bearer`、`http-cors`、`http-multipart`、`http-session`、`jwt`、`lib-mcp`
 - **数据库**：`lib-orm`、`lib-orm-pro`、`lib-orm-gen`、`lib-orm-rpc`、`lib-orm-cte`、`lib-ado`、`lib-ado-schema`
 - **原生 / 底层**：`lib-winapi`、`lib-winole`、`lib-registry`、`lib-cwinapi`、`lib-cstruct`、`lib-tcc`（C 编译）、`lib-jit`、`lib-asm`、`lib-asm-pro`、`lib-eval`
 - **UI**：`lib-ui`、`lib-ui-base`、`lib-dialog`、`lib-trayicon`
@@ -266,6 +267,43 @@ part。信封地址（`send` 的参数）与消息头分离——Bcc 收件人�
 失败都 raise `smtp: <阶段>: <应答码> <文本>`，阶段包括 connect、greet、ehlo、
 starttls、auth、mail、rcpt、data、quit；`opts.timeout` 覆盖 TCP 连接与每条
 命令的应答等待。头行不做折叠。（Windows 后端尚未实现，模块可加载、调用报错。）
+
+## MCP
+
+`lib-mcp` 实现 Model Context Protocol（JSON-RPC 2.0 上的 initialize/tools 握手），
+任何 Fun 程序都能以库调用的方式暴露或消费 MCP server。协议层不碰 IO，传输在
+`lib-mcp-stdio`（stdio）与 `lib-mcp-http`（Streamable HTTP v1 子集）里。
+
+```fun
+use 'lib-mcp.fun';
+use 'lib-mcp-stdio.fun';
+
+fun search(a)
+  result = McpText('hits for ' & a.query);
+end fun;
+
+var s = McpServer();
+s.info = new [name: 'my-server', version: '1.0'];
+s.addTool('search', 'Search the catalog', schema, search);
+McpStdioServer(s).run();                 // 在 stdin/stdout 上服务
+```
+
+- `McpServer.handle(msg)` map 进 map 出：通知返回 nil，其余返回响应 map。
+  工具 handler 接收参数 map，返回字符串（自动包装成 text content）、带
+  `content`/`isError` 的 result map 或 nil（空文本）；handler 抛错转为
+  `isError` 结果，不断开连接。未知 tool 回 -32602。
+- initialize 按 spec 协商协议版本：`McpVersions` 从新到旧列出支持的版本，
+  客户端带来的版本在列表内则原样回显，否则返回最新版本。
+- stdio 传输是 newline-delimited JSON-RPC（UTF-8 单行）：stdout 只写协议
+  消息、诊断走 stderr；空行跳过，坏 JSON 行回 -32700 且继续读，EOF 正常退出。
+- `McpStdioClient` 批处理模式驱动子进程：`initialize`/`listTools`/`callTool`
+  排队，`run()` 一次发全部请求、按 id 匹配响应（Fun 暂无交互式子进程
+  stdio）。超时、非零退出、缺响应或坏响应行 raise；tool 级错误以 `isError`
+  结果出现在 `calls` 里。
+- HTTP 传输（`lib-mcp-http`）实现 Streamable HTTP 的 v1 子集：`POST /mcp`
+  一问一答；initialize 响应带 `Mcp-Session-Id`，后续请求必须回带（缺失 400、
+  未知 404）；通知回 202；GET 405（暂无服务器主动 SSE 流）。
+- `resources`/`prompts` 保持空列表；OAuth、sampling/roots 等暂不支持。
 
 ## 环境变量
 

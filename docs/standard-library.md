@@ -20,6 +20,7 @@ to get wrong. For syntax and language semantics, see the
 - [UUIDs](#uuids)
 - [Cron scheduling](#cron-scheduling)
 - [HTTP helpers](#http-helpers)
+- [MCP](#mcp)
 - [Environment variables](#environment-variables)
 - [Command-line programs](#command-line-programs)
 - [Filesystem](#filesystem)
@@ -41,7 +42,7 @@ to get wrong. For syntax and language semantics, see the
 - **Collections / algorithms**: `lib-set`, `lib-tree`, `lib-stack`, `lib-dyns`, `lib-math`, `lib-bnf`
 - **Text**: `lib-string`, `lib-regex`, `lib-match`, `lib-unicode`
 - **System / IO**: `lib-file`, `lib-os`, `lib-host`, `lib-path`, `lib-stream`, `lib-input`, `lib-zlib`, `lib-sse-compress`, `env`, `cli`, `fs`, `io`, `process`, `logging`, `runtime`, `cron`, `lib-time`, `lib-cmdline`, `lib-proc`
-- **Network**: `lib-winsock`, `lib-netif`, `lib-icmp`, `lib-ajax`, `lib-jsonrpc`, `http-server`, `http-client`, `http-auth`, `http-bearer`, `http-cors`, `http-multipart`, `http-session`, `jwt`
+- **Network**: `lib-winsock`, `lib-netif`, `lib-icmp`, `lib-ajax`, `lib-jsonrpc`, `http-server`, `http-client`, `http-auth`, `http-bearer`, `http-cors`, `http-multipart`, `http-session`, `jwt`, `lib-mcp`
 - **Databases**: `lib-orm`, `lib-orm-pro`, `lib-orm-gen`, `lib-orm-rpc`, `lib-orm-cte`, `lib-ado`, `lib-ado-schema`
 - **Native / low-level**: `lib-winapi`, `lib-winole`, `lib-registry`, `lib-cwinapi`, `lib-cstruct`, `lib-tcc` (C compile), `lib-jit`, `lib-asm`, `lib-asm-pro`, `lib-eval`
 - **UI**: `lib-ui`, `lib-ui-base`, `lib-dialog`, `lib-trayicon`
@@ -291,6 +292,54 @@ recipients go into the envelope only. Every failure raises
 ehlo, starttls, auth, mail, rcpt, data, quit); `opts.timeout` covers the TCP
 connect and every command's reply. Header lines are not folded. (The Windows
 backend is still to come; the module loads there and calls raise.)
+
+## MCP
+
+`lib-mcp` implements the Model Context Protocol (the initialize/tools
+handshake over JSON-RPC 2.0), so any Fun program can expose or consume an MCP
+server through library calls. The protocol core does no IO; transports live in
+`lib-mcp-stdio` (stdio) and `lib-mcp-http` (a Streamable HTTP v1 subset).
+
+```fun
+use 'lib-mcp.fun';
+use 'lib-mcp-stdio.fun';
+
+fun search(a)
+  result = McpText('hits for ' & a.query);
+end fun;
+
+var s = McpServer();
+s.info = new [name: 'my-server', version: '1.0'];
+s.addTool('search', 'Search the catalog', schema, search);
+McpStdioServer(s).run();                 // serve on stdin/stdout
+```
+
+- `McpServer.handle(msg)` takes a decoded request map and returns the response
+  map, or nil for notifications. Tool handlers receive the arguments map and
+  return a string (wrapped as text content), a result map with
+  `content`/`isError`, or nil (empty text); a raising handler becomes an
+  `isError` result instead of a broken connection. Unknown tools answer
+  -32602.
+- initialize negotiates the protocol version per spec: `McpVersions` lists the
+  supported versions, newest first; a requested version from the list is
+  echoed, anything else gets the newest one.
+- The stdio transport is newline-delimited JSON-RPC (one UTF-8 message per
+  line): stdout carries protocol messages only, diagnostics go to stderr;
+  empty lines are skipped, a bad JSON line answers -32700 and the loop
+  continues, EOF exits cleanly.
+- `McpStdioClient` drives a server child process in batch mode:
+  `initialize`/`listTools`/`callTool` queue requests and `run()` sends them
+  all in one process, matching responses by id (Fun has no interactive
+  subprocess stdio yet). Timeouts, non-zero exits, missing responses and bad
+  response lines raise; tool-level errors surface as `isError` results in
+  `calls`.
+- The HTTP transport (`lib-mcp-http`) implements a Streamable HTTP v1 subset:
+  `POST /mcp` answers one request per POST; the initialize response carries
+  `Mcp-Session-Id` and later requests must echo it (400 when missing, 404 for
+  unknown sessions); notifications answer 202; GET answers 405 (no
+  server-initiated SSE stream yet).
+- `resources`/`prompts` stay empty lists; OAuth, sampling/roots and similar
+  capabilities are not supported yet.
 
 ## Environment variables
 

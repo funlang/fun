@@ -90,7 +90,9 @@ file for crawlers; `dist/llms-full.txt` is the full text.
 
 ## MCP tools
 
-The server speaks newline-delimited JSON-RPC 2.0. It exposes:
+The server is built on `fun/lib/lib-mcp` and speaks newline-delimited
+JSON-RPC 2.0, negotiating MCP protocol versions 2024-11-05 through 2025-06-18.
+It exposes:
 
 | Tool | Arguments | Returns |
 | ---- | --------- | ------- |
