@@ -167,7 +167,11 @@ fun stdlibIndex(libDir, funVersion)
       if n =~ /\.fun$/ then
         try
           var file = PathJoin([libDir, n]);
-          var c = file.load();
+          // Normalize line endings before measuring or parsing: git
+          // checks out *.fun as CRLF on every platform, while a long-lived
+          // developer tree can still hold LF. The dist file must not depend
+          // on that difference (the 2026-12-01 CI diff).
+          var c = file.load().replace(13.toChar(), '');
           var name = stdlibBase(n);
           mods.@add(new [
             name: name,
