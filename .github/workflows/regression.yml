@@ -507,7 +507,7 @@ jobs:
       - name: Ontology dist is current
         if: matrix.name == 'linux-x64-modern'
         run: |
-          src/prj/fun/funcmd ontology/tools/build.fun
+          fun/funcmd ontology/tools/build.fun
           if ! git diff --exit-code -- ontology/dist; then
             echo '::error title=ontology dist stale::run fun ontology/tools/build.fun and commit ontology/dist'
             exit 1
