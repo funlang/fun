@@ -8,9 +8,9 @@
 meta
   name Fun Language AI Ontology
   version 0.1.0
-  funVersion 9.5.7
+  funVersion 9.5.8
   license MIT
-  updated 2026-11-24
+  updated 2026-12-01
   repository https://github.com/funlang/fun
   description A versioned, executable knowledge graph for writing Fun, aimed at AI agents. Each concept is a stable id, a short card, cross-language anchors, and runnable evidence.
 
@@ -1996,7 +1996,7 @@ end fun;
     id tool.package
     type tool
     name Packages
-    summary A project has a `package.fun` manifest. `fun package init/tidy/add/remove` creates and maintains it; `fun run` runs the manifest bin.
+    summary A project has a `package.fun` manifest. `fun package init/tidy/add/remove` creates and maintains it; `fun run` runs the manifest bin. Dependency versions are exact refs or `>=x.y.z` minimums that tidy resolves to the highest matching tag.
     level 1
     tags
       - tool

@@ -228,6 +228,7 @@ end fun;
 var _rsNames = new [];
 var _rsSrc = new [];
 var _rsVer = new [];
+var _rsTag = new [];
 var _rsCommit = new [];
 var _rsHash = new [];
 var _rsAt = new [];
@@ -242,21 +243,42 @@ fun rsFind(name)
   if v = nil then result = -1; else result = v - 1; end if;
 end fun;
 
-fun rsAdd(name, src, ver, commit, hash, at, dir, lib)
+// write one resolved entry; slot -1 appends, otherwise it replaces in place
+// (a stricter minimum found later in the graph upgrades an earlier choice)
+fun rsPut(slot, name, src, ver, tag, commit, hash, at, dir, lib)
   checkValue('source', src);
+  if tag <> '' then checkValue('tag', tag); end if;
   if commit <> '' then checkValue('commit', commit); end if;
   if hash <> '' then checkValue('hash', hash); end if;
-  var idx = _rsNames.@count();
-  _rsNames.@add(name);
-  _rsSrc.@add(src);
-  _rsVer.@add(ver);
-  _rsCommit.@add(commit);
-  _rsHash.@add(hash);
-  _rsAt.@add(at);
-  _rsDir.@add(dir);
-  _rsLib.@add(lib);
+  var idx = slot;
+  if idx < 0 then
+    idx = _rsNames.@count();
+    _rsNames.@add(name);
+    _rsSrc.@add(src);
+    _rsVer.@add(ver);
+    _rsTag.@add(tag);
+    _rsCommit.@add(commit);
+    _rsHash.@add(hash);
+    _rsAt.@add(at);
+    _rsDir.@add(dir);
+    _rsLib.@add(lib);
+  else
+    _rsNames[idx] = name;
+    _rsSrc[idx] = src;
+    _rsVer[idx] = ver;
+    _rsTag[idx] = tag;
+    _rsCommit[idx] = commit;
+    _rsHash[idx] = hash;
+    _rsAt[idx] = at;
+    _rsDir[idx] = dir;
+    _rsLib[idx] = lib;
+  end if;
   _rsSeen[name] = idx + 1;
   result = idx;
+end fun;
+
+fun rsAdd(name, src, ver, tag, commit, hash, at, dir, lib)
+  result = rsPut(-1, name, src, ver, tag, commit, hash, at, dir, lib);
 end fun;
 
 fun logTail(p)
@@ -359,14 +381,75 @@ fun requireGit(name)
   if UtilExists(log & '.bat') then (log & '.bat').move(); end if;
 end fun;
 
-fun fetchGit(name, src, ver)
+// Resolve a '>=x.y.z' constraint to the highest matching tag on the remote.
+// Returns '' when the listing works but no tag matches; raises when git fails.
+fun remoteTag(name, src, ver)
+  var dl = UtilFunHome() & 'cache/download';
+  UtilEnsureDir(dl);
+  var rc = UtilRunIn(dl, 'git ls-remote --tags --refs ' & UtilQuote(src), _rsLog);
+  if rc <> 0 then
+    raise "package: cannot list tags for '" & name & "': " & logTail(_rsLog);
+  end if;
+  var need = verNeed(ver);
+  var text = _rsLog.load().replace(13.toChar(), '');
+  var best = '';
+  var start = 0;
+  while start <= text.length() do
+    var line = text.substr(start);
+    var at = line.subpos(10.toChar());
+    if at >= 0 then
+      line = line.substr(0, at);
+      start += at + 1;
+    else
+      start = text.length() + 1;
+    end if;
+    var tab = line.subpos(9.toChar());
+    if tab >= 0 then
+      var ref = line.substr(tab + 1);
+      if ref.substr(0, 10) = 'refs/tags/' then
+        var tag = ref.substr(10);
+        if verParsable(tag) and verCmp(tag, need) >= 0 then
+          if best = '' or verCmp(tag, best) > 0 then best = tag; end if;
+        end if;
+      end if;
+    end if;
+  end do;
+  result = best;
+end fun;
+
+fun fetchGit(name, src, ver, slot)
   requireGit(name);
+  var min = verIsMin(ver);
   var pin = nil;
   if _rsOld <> nil then pin = _rsOld[name]; end if;
   var pinned = '';
-  if pin <> nil and (pin.source or '') = src and (pin.version or '') = ver then
+  if not min and pin <> nil and (pin.source or '') = src and (pin.version or '') = ver then
     pinned = pin.commit or '';
   end if;
+
+  // A minimum resolves to the highest matching tag. Listing tags needs the
+  // network; when that fails, reuse the tag tidy pinned last time so an
+  // offline build still works.
+  var tag = '';
+  if min then
+    var offline = false;
+    try
+      tag = remoteTag(name, src, ver);
+    except
+      offline = true;
+    end try;
+    if offline then
+      if pin <> nil and (pin.version or '') = ver then tag = pin.tag or ''; end if;
+      if tag = '' then
+        raise "package: cannot list tags for '" & name & "'; pin an exact version or restore the network";
+      end if;
+    elsif tag = '' then
+      raise "package: no tag satisfies version " & ver & " for '" & name & "'";
+    end if;
+  end if;
+  var ref = ver;
+  if min then ref = tag; end if;
+
   var dir = '';
   if pinned <> '' then dir = cacheDirFor(src, pinned); end if;
   if pinned <> '' and UtilIsDir(dir) then
@@ -380,7 +463,7 @@ fun fetchGit(name, src, ver)
       var at = commitDate(dir, _rsLog);
       var hash = 'git-tree:' & tree;
       if pin.hash = nil or (pin.hash or '') = '' or (pin.hash or '') = hash then
-        result = rsAdd(name, src, ver, pinned, hash, at, dir, readLib(dir, name));
+        result = rsPut(slot, name, src, ver, '', pinned, hash, at, dir, readLib(dir, name));
         usable = true;
       end if;
     except
@@ -391,14 +474,14 @@ fun fetchGit(name, src, ver)
   end if;
 
   if pinned = '' then
-    var cached = findCached(src, ver);
+    var cached = findCached(src, ref);
     if cached <> '' then
       var usable = false;
       try
         var ccommit = gitOut(cached, 'rev-parse HEAD', _rsLog);
         var ctree = hashOfTree(cached, _rsLog);
         var cat = commitDate(cached, _rsLog);
-        result = rsAdd(name, src, ver, ccommit, 'git-tree:' & ctree, cat, cached, readLib(cached, name));
+        result = rsPut(slot, name, src, ver, tag, ccommit, 'git-tree:' & ctree, cat, cached, readLib(cached, name));
         usable = true;
       except
         usable = false;
@@ -417,13 +500,13 @@ fun fetchGit(name, src, ver)
     if UtilIsDir(tmp) then UtilRemoveTree(tmp); end if;
     raise "package: git clone failed for '" & name & "': " & logTail(_rsLog);
   end if;
-  var ref = pinned;
-  if ref = '' then ref = ver; end if;
-  if ref <> '' then
-    rc = UtilRunIn(tmp, 'git checkout ' & UtilQuote(ref), _rsLog);
+  var checkout = pinned;
+  if checkout = '' then checkout = ref; end if;
+  if checkout <> '' then
+    rc = UtilRunIn(tmp, 'git checkout ' & UtilQuote(checkout), _rsLog);
     if rc <> 0 then
       UtilRemoveTree(tmp);
-      raise "package: version '" & ref & "' not found for '" & name & "': " & logTail(_rsLog);
+      raise "package: version '" & checkout & "' not found for '" & name & "': " & logTail(_rsLog);
     end if;
   end if;
   var commit = gitOut(tmp, 'rev-parse HEAD', _rsLog);
@@ -441,7 +524,7 @@ fun fetchGit(name, src, ver)
     UtilEnsureDir(parentOf(dest));
     tmp.move(dest);
   end if;
-  result = rsAdd(name, src, ver, commit, 'git-tree:' & tree, at, dest, lib);
+  result = rsPut(slot, name, src, ver, tag, commit, 'git-tree:' & tree, at, dest, lib);
 end fun;
 
 fun resolveDep(parentDir, m, name)
@@ -453,18 +536,24 @@ fun resolveDep(parentDir, m, name)
 
   var idx = rsFind(name);
   if idx >= 0 then
-    if _rsSrc[idx] <> eff or _rsVer[idx] <> ver then
+    if _rsSrc[idx] <> eff then
       raise "package: version conflict for '" & name & "' (" & _rsSrc[idx] & '@' & _rsVer[idx] &
             ' vs ' & eff & '@' & ver & ')';
     end if;
-    return;
-  end if;
-
-  if git then
-    fetchGit(name, src, ver);
+    // Two dependents can ask for different minimums; the stronger one wins.
+    var merged = verMerge(_rsVer[idx], ver);
+    if merged = '' then
+      raise "package: version conflict for '" & name & "' (" & _rsSrc[idx] & '@' & _rsVer[idx] &
+            ' vs ' & eff & '@' & ver & ')';
+    end if;
+    if merged = _rsVer[idx] then return; end if;
+    if not git then return; end if;
+    fetchGit(name, src, merged, idx);
+  elsif git then
+    fetchGit(name, src, ver, -1);
   else
     if not UtilIsDir(eff) then raise "package: path dependency '" & name & "' not found: " & eff; end if;
-    rsAdd(name, eff, '', '', '', '', eff, readLib(eff, name));
+    rsPut(-1, name, eff, '', '', '', '', '', eff, readLib(eff, name));
   end if;
 
   var idx2 = rsFind(name);
@@ -506,6 +595,7 @@ end fun;
 fun rsLine(i)
   var s = "'" & _rsNames[i] & "': [source: '" & _rsSrc[i] & "'";
   if _rsVer[i] <> '' then s &= ", version: '" & _rsVer[i] & "'"; end if;
+  if _rsTag[i] <> '' then s &= ", tag: '" & _rsTag[i] & "'"; end if;
   if _rsCommit[i] <> '' then s &= ", commit: '" & _rsCommit[i] & "'"; end if;
   if _rsHash[i] <> '' then s &= ", hash: '" & _rsHash[i] & "'"; end if;
   if _rsAt[i] <> '' then s &= ", at: '" & _rsAt[i] & "'"; end if;
@@ -572,6 +662,7 @@ fun cmdTidy()
     var same = false;
     if old <> nil then
       same = (old.source or '') = _rsSrc[i] and (old.version or '') = _rsVer[i] and
+             (old.tag or '') = _rsTag[i] and
              (old.commit or '') = _rsCommit[i] and (old.hash or '') = _rsHash[i];
     end if;
     if same then
@@ -621,7 +712,7 @@ fun usage()
   ?. 'usage: fun package <command>';
   ?. '';
   ?. '  init [dir] [--bin|--lib]  create package.fun (default: .)';
-  ?. '  add <name> <source> [--version <v>]';
+  ?. '  add <name> <source> [--version <v>|>=<v>]';
   ?. '  remove <name>';
   ?. '  tidy';
 end fun;

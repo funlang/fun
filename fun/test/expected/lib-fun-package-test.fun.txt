@@ -34,3 +34,10 @@ stale run refused: True
 stale restored: True
 add dependency: True
 remove dependency: True
+min tidy: True
+min tidy idempotent: True
+min resolved tag: True
+min run: True
+merge tidy: True
+merge picks exact: True
+merge run: True

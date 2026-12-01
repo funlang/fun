@@ -19,7 +19,7 @@ When writing Fun (files end in .fun, .foo or .fxx):
 ```text
 # Fun language context
 
-> Fun Language AI Ontology v0.1.0 for Fun 9.5.7
+> Fun Language AI Ontology v0.1.0 for Fun 9.5.8
 
 Fun is a ~0.3 MB, zero-dependency scripting language. Statements end with `;`. Blocks end with `end if`, `end fun`, `end class`, `end do`; the `;` after a block closer is optional. `?.` prints. `fun f(a) result = a; end fun;` returns. `[1,2]` is a list; `new [k: v]` is a map. Missing values compare equal to nil and to 0, so use `m.@has(k)` when presence matters.
 

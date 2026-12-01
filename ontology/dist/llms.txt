@@ -2,7 +2,7 @@
 
 > Fun is a ~0.3 MB, zero-dependency scripting language that spans JSON and FD data, daily glue code, FFI, runtime C, JIT and raw machine code. This file is the AI entry point.
 
-Ontology v0.1.0 for Fun 9.5.7.
+Ontology v0.1.0 for Fun 9.5.8.
 
 ## Start here
 

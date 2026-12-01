@@ -210,8 +210,9 @@ var g1 = runIn(gdep, 'git init', glog);
 var g2 = runIn(gdep, 'git add .', glog);
 var g3 = runIn(gdep, 'git -c user.name=test -c user.email=test@example.com commit -m init', glog);
 var g4 = runIn(gdep, 'git tag v1.0.0', glog);
-fail('git fixture', g1 + g2 + g3 + g4, glog);
-?. 'git fixture: ' & (g1 = 0 and g2 = 0 and g3 = 0 and g4 = 0);
+var g5 = runIn(gdep, 'git tag v1.1.0', glog);
+fail('git fixture', g1 + g2 + g3 + g4 + g5, glog);
+?. 'git fixture: ' & (g1 = 0 and g2 = 0 and g3 = 0 and g4 = 0 and g5 = 0);
 
 var pdep = base & 'pathdep' & sep;
 (pdep & 'package.fun').save(
@@ -326,6 +327,54 @@ fail('dep add/remove', a1 + a2, alog);
 ?. 'add dependency: ' & (a1 = 0 and at.subpos("'tmpdep'") >= 0);
 ?. 'remove dependency: ' & (a2 = 0 and rt.subpos("'tmpdep'") < 0);
 
+// --- minimum version constraint: >= picks the highest matching tag -------
+var mproj = base & 'min app' & sep;
+var mlog0 = base & 'min.log';
+var m0 = runIn(HostCurrPath(), funcmd & ' package init ' & q(mproj), mlog0);
+var m1 = runIn(mproj, funcmd & ' package add gitdep ' & q(gurl) & ' --version ' & q('>=v1.0.0'), mlog0);
+(mproj & 'src' & sep & 'main.fun').save("use 'gitdep.fun';" & nl & '?. gitHello();' & nl);
+var mt1 = runIn(mproj, funcmd & ' package tidy', mlog0);
+var mt = loadIf(mproj & 'package.fun');
+?. 'min tidy: ' & (m0 = 0 and m1 = 0 and mt1 = 0);
+var mt2 = runIn(mproj, funcmd & ' package tidy', mlog0);
+var mt2o = line(loadIf(mlog0));
+?. 'min tidy idempotent: ' & (mt2 = 0 and mt2o = 'up to date');
+?. 'min resolved tag: ' & (mt.subpos("tag: 'v1.1.0'") >= 0);
+var mr = runIn(mproj, funcmd & ' run', mlog0);
+var mro = line(loadIf(mlog0));
+?. 'min run: ' & (mr = 0 and mro = 'git-dep-ok');
+// --- a stronger declaration found later replaces the earlier resolution --
+var midp = base & 'mid' & sep;
+(midp & 'package.fun').save(
+  'fun package()' & nl &
+  '  result = [' & nl &
+  "    name: 'mid'," & nl &
+  "    version: '0.1.0'," & nl &
+  "    bin: ''," & nl &
+  "    lib: 'lib.fun'," & nl &
+  "    'fun': '9.5.4'," & nl &
+  '    dependencies: [' & nl &
+  "      'gitdep': [source: '" & gurl & "', version: 'v1.0.0']" & nl &
+  '    ],' & nl &
+  '    resolved: []' & nl &
+  '  ];' & nl &
+  'end fun;' & nl);
+(midp & 'lib.fun').save("fun midHello()" & nl & "  result = 'mid-ok';" & nl & 'end fun;' & nl);
+
+var xproj = base & 'merge app' & sep;
+var xlog = base & 'merge.log';
+var x0 = runIn(HostCurrPath(), funcmd & ' package init ' & q(xproj), xlog);
+var x1 = runIn(xproj, funcmd & ' package add gitdep ' & q(gurl) & ' --version ' & q('>=v1.0.0'), xlog);
+var x2 = runIn(xproj, funcmd & ' package add mid ../mid', xlog);
+(xproj & 'src' & sep & 'main.fun').save("use 'gitdep.fun';" & nl & "use 'mid.fun';" & nl &
+  "?. gitHello() & '-' & midHello();" & nl);
+var xt1 = runIn(xproj, funcmd & ' package tidy', xlog);
+var xt = loadIf(xproj & 'package.fun');
+?. 'merge tidy: ' & (x0 = 0 and x1 = 0 and x2 = 0 and xt1 = 0);
+?. 'merge picks exact: ' & (xt.subpos("version: 'v1.0.0'") >= 0);
+var xr = runIn(xproj, funcmd & ' run', xlog);
+var xro = line(loadIf(xlog));
+?. 'merge run: ' & (xr = 0 and xro = 'git-dep-ok-mid-ok');
 // --- CI diagnostics: only failing checks add lines. The success output stays
 // byte-identical, so the expected snapshot does not change.
 fun report(label, ok)
@@ -351,7 +400,7 @@ report('pack defaults', rc8 = 0 and packed.size() > 0);
 report('pack runs', rc9 = 0);
 report('pack output', got9 = 'hello, packed');
 report('run missing manifest', rc10 <> 0);
-report('git fixture', g1 = 0 and g2 = 0 and g3 = 0 and g4 = 0);
+report('git fixture', g1 = 0 and g2 = 0 and g3 = 0 and g4 = 0 and g5 = 0);
 report('dep deps', d0 = 0 and d1 = 0 and d2 = 0);
 report('tidy', t1 = 0);
 report('resolved both', dt.subpos("'gitdep'") >= 0 and dt.subpos("commit: '") >= 0 and dt.subpos("'pathdep'") >= 0);
@@ -368,6 +417,12 @@ report('stale run refused', s0 = 0 and s1 <> 0);
 report('stale restored', s2 = 0 and s3 = 0);
 report('add dependency', a1 = 0 and at.subpos("'tmpdep'") >= 0);
 report('remove dependency', a2 = 0 and rt.subpos("'tmpdep'") < 0);
+report('min tidy', m0 = 0 and m1 = 0 and mt1 = 0);
+report('min tidy idempotent', mt2 = 0 and mt2o = 'up to date');
+report('min resolved tag', mt.subpos("tag: 'v1.1.0'") >= 0);
+report('min run', mr = 0 and mro = 'git-dep-ok');report('merge tidy', x0 = 0 and x1 = 0 and x2 = 0 and xt1 = 0);
+report('merge picks exact', xt.subpos("version: 'v1.0.0'") >= 0);
+report('merge run', xr = 0 and xro = 'git-dep-ok-mid-ok');
 
 if t2 <> 0 or t2o <> 'up to date' then
   ?. 'failed tidy idempotent detail: rc=' & t2 & ' out=[' & t2o & ']';
@@ -384,6 +439,15 @@ end if;
 if not (dt.subpos("'gitdep'") >= 0 and dt.subpos("commit: '") >= 0 and dt.subpos("'pathdep'") >= 0) then
   ?. 'failed resolved detail: gitdep=' & (dt.subpos("'gitdep'") >= 0) &
      ' commit=' & (dt.subpos("commit: '") >= 0) & ' pathdep=' & (dt.subpos("'pathdep'") >= 0);
+end if;
+if mt.subpos("tag: 'v1.1.0'") < 0 then
+  ?. 'failed min resolved detail: ' & logTail(mlog0);
+end if;
+if xt1 <> 0 or xt.subpos("version: 'v1.0.0'") < 0 then
+  ?. 'failed merge detail: ' & logTail(xlog);
+end if;
+if mt2 <> 0 or mt2o <> 'up to date' then
+  ?. 'failed min tidy idempotent detail: rc=' & mt2 & ' out=[' & mt2o & ']';
 end if;
 if a1 <> 0 or at.subpos("'tmpdep'") < 0 then
   ?. 'failed add detail: rc=' & a1 & ' key=' & (at.subpos("'tmpdep'") >= 0) & ' log=' & logTail(alog);

@@ -6,6 +6,15 @@ This project records notable changes in the style of [Keep a Changelog](https://
 
 ## [Unreleased]
 
+- `package.fun` dependencies accept a minimum version: `version: '>=v1.2.3'`.
+  `fun package tidy` resolves it to the highest matching git tag and records
+  that tag plus the pinned commit in the `resolved` block, so `fun run` and
+  `fun pack` stay reproducible and offline. Bare versions are still exact
+  tags, branches, or commits. When two dependents declare different minimums,
+  the stronger bound wins; an exact version must satisfy any minimum beside
+  it. `fun package add` accepts the same syntax in `--version`. Cache keys
+  also drop a trailing slash now, so those sources reuse the existing clone.
+
 ## [9.5.8] - 2026-11-29
 
 - `smtp` adds a mail-sending client: `smtp.open(host, port, opts)` builds a

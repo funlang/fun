@@ -1,6 +1,6 @@
 # Fun language card
 
-Fun 9.5.7, ontology v0.1.0.
+Fun 9.5.8, ontology v0.1.0.
 
 ## Syntax
 
@@ -606,7 +606,7 @@ end fun;
 ```fun
 ?. 'Write this in a *_test.fun file, then run: fun test';
 ```
-- `fun package init myapp && fun run` (tool.package): A project has a `package.fun` manifest. `fun package init/tidy/add/remove` creates and maintains it; `fun run` runs the manifest bin.
+- `fun package init myapp && fun run` (tool.package): A project has a `package.fun` manifest. `fun package init/tidy/add/remove` creates and maintains it; `fun run` runs the manifest bin. Dependency versions are exact refs or `>=x.y.z` minimums that tidy resolves to the highest matching tag.
 
 ```fun
 ?. 'fun package init myapp';

@@ -30,7 +30,7 @@ fun package()
     lib: '',
     'fun': '9.5.7',
     dependencies: [
-      'hello': [source: 'github.com/acme/hello', version: 'v1.0.0'],
+      'hello': [source: 'github.com/acme/hello', version: '>=v1.0.0'],
       'local': [source: '../libs/local']
     ],
     // >>> generated - do not edit; run 'fun package tidy' to refresh
@@ -40,11 +40,14 @@ fun package()
 end fun;
 ```
 
-- `fun package add <name> <source> [--version <v>]` / `remove <name>` 只改
-  `dependencies` 段；版本只接受精确的 tag、分支或 commit。
+- `fun package add <name> <source> [--version <v>|>=<v>]` / `remove <name>`
+  只改 `dependencies` 段。不带前缀的版本是精确的 tag、分支或 commit；
+  `>=v1.2.3` 是最低版本，tidy 会选满足条件的最高 tag。依赖库发新版时用
+  最低版本，就不必逐个修改依赖方。
 - `fun package tidy` 把声明的版本装进共享的 `~/.fun` 缓存（`FUN_HOME` 可
-  覆盖），校验 git tree 哈希，并写回 `resolved` 段；path 依赖就地使用，
-  只有 git 依赖需要 `git`。
+  覆盖），校验 git tree 哈希，并写回 `resolved` 段。最低版本会把选中的
+  tag 记到 `tag:` 并固定 commit，之后 `run` 仍然可复现、可离线；path 依赖
+  就地使用，只有 git 依赖需要 `git`。
 - `fun run [args...]` 以清单目录为根运行 `bin`；在项目里 `fun <script>` 是
   同一个启动器的平铺模式，带依赖运行指定脚本。
 - `fun pack` 把应用和依赖库打成单个可执行文件，产物运行时不依赖 `~/.fun`。
@@ -66,8 +69,9 @@ myapp/
     └── lib_test.fun
 ```
 
-只有 `fun package tidy` 会写缓存；`fun run` 与 `fun test` 不会联网。版本可以
-写分支或 commit，但为了可复现构建，建议钉住 tag。
+只有 `fun package tidy` 会写缓存；`fun run` 与 `fun test` 不会联网。精确 tag
+最利于复现；最低版本只在运行 `fun package tidy` 时重新解析，之后靠 commit
+固定，每次运行完全一致。
 
 ## 测试
 

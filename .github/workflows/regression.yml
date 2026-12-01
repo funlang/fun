@@ -501,6 +501,17 @@ jobs:
           FUN_JSBOX_SKIP_BUILD: ${{ steps.cache-jsbox.outputs.cache-hit == 'true' && '1' || '0' }}
         run: sh fun/test/run-jsbox-test.sh
 
+      # ontology/dist is committed and checked in on every release. Rebuild it
+      # here so a source or stdlib change cannot leave the AI layer silently
+      # days out of date (the failure mode on 2026-11-24..12-01).
+      - name: Ontology dist is current
+        if: matrix.name == 'linux-x64-modern'
+        run: |
+          src/prj/fun/funcmd ontology/tools/build.fun
+          if ! git diff --exit-code -- ontology/dist; then
+            echo '::error title=ontology dist stale::run fun ontology/tools/build.fun and commit ontology/dist'
+            exit 1
+          fi
       - name: Regression
         env:
           FUNREG_PLATFORM: ${{ matrix.platform }}

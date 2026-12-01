@@ -1,6 +1,6 @@
 # Fun language, full AI context
 
-Ontology v0.1.0 for Fun 9.5.7. Every example below is executed by `fun ontology/tools/build.fun --check`.
+Ontology v0.1.0 for Fun 9.5.8. Every example below is executed by `fun ontology/tools/build.fun --check`.
 
 ## Syntax
 
@@ -1446,7 +1446,7 @@ Write this in a *_test.fun file, then run: fun test
 
 ### Packages (`tool.package`)
 
-A project has a `package.fun` manifest. `fun package init/tidy/add/remove` creates and maintains it; `fun run` runs the manifest bin.
+A project has a `package.fun` manifest. `fun package init/tidy/add/remove` creates and maintains it; `fun run` runs the manifest bin. Dependency versions are exact refs or `>=x.y.z` minimums that tidy resolves to the highest matching tag.
 
 Transfer: js `package.json / npm`; py `pyproject.toml / pip`;
 

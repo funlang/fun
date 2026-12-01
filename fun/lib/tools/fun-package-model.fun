@@ -294,6 +294,8 @@ fun sourceKey(s)
     i += 1;
   end do;
   while out.substr(0, 1) = '/' do out = out.substr(1); end do;
+
+  while out.length() > 0 and out.substr(out.length() - 1, 1) = '/' do out = out.substr(0, out.length() - 1); end do;
   while out.subpos('//') >= 0 do out = out.replace('//', '/'); end do;
   if out = '' or out.subpos('..') >= 0 then
     raise 'package: cannot derive a cache path from source ' & s;
@@ -338,6 +340,132 @@ fun readLib(dir, name)
   var lp = trimDir(dir) & '/' & l;
   if not UtilExists(lp) then raise "package: dependency '" & name & "' lib not found: " & l; end if;
   result = l;
+end fun;
+
+// --- version constraints -------------------------------------------------
+// A dependency version is either an exact git ref (tag, branch or commit) or
+// a minimum constraint written '>=x.y.z'. Bare versions stay exact so old
+// manifests keep their meaning. Tidy resolves a minimum to the highest
+// matching tag and pins the commit in the resolved block.
+
+fun verIsMin(v)
+  result = v.substr(0, 2) = '>=';
+end fun;
+
+fun verNeed(v)
+  if verIsMin(v) then result = trimText(v.substr(2)); else result = v; end if;
+end fun;
+
+fun verStripV(s)
+  var t = trimText(s);
+  if t.substr(0, 1) = 'v' or t.substr(0, 1) = 'V' then t = t.substr(1); end if;
+  result = t;
+end fun;
+
+// leading digits of one dotted segment: '12-rc1' -> 12
+fun verNum(s)
+  var i = 0;
+  var n = 0;
+  var go = true;
+  while i < s.length() and go do
+    var c = s.substr(i, 1);
+    if c.match(/^[0-9]$/) then
+      n = n * 10 + c.toNum();
+      i += 1;
+    else
+      go = false;
+    end if;
+  end do;
+  result = n;
+end fun;
+
+// the non-numeric tail of a segment: '12-rc1' -> '-rc1'
+fun verTail(s)
+  var i = 0;
+  while i < s.length() and s.substr(i, 1).match(/^[0-9]$/) do i += 1; end do;
+  result = s.substr(i);
+end fun;
+
+// true when s looks like a dotted numeric version (v1.2.3, 1.2, 1.2.3-rc1)
+fun verParsable(s)
+  var t = verStripV(s);
+  if t = '' or not t.substr(0, 1).match(/^[0-9]$/) then result = false; return; end if;
+  var i = 0;
+  while i < t.length() do
+    if not t.substr(i, 1).match(/^[0-9A-Za-z.+-]$/) then result = false; return; end if;
+    i += 1;
+  end do;
+  result = true;
+end fun;
+
+// dotted numeric compare: -1, 0 or 1. A release sorts after its pre-release
+// suffix, so v1.0.0 > v1.0.0-rc1.
+fun verCmp(a, b)
+  var x = verStripV(a);
+  var y = verStripV(b);
+  loop
+    var xp = x.subpos('.');
+    var xd = x;
+    if xp >= 0 then xd = x.substr(0, xp); x = x.substr(xp + 1); else x = ''; end if;
+    var yp = y.subpos('.');
+    var yd = y;
+    if yp >= 0 then yd = y.substr(0, yp); y = y.substr(yp + 1); else y = ''; end if;
+    var xn = verNum(xd);
+    var yn = verNum(yd);
+    if xn < yn then result = -1; return; end if;
+    if xn > yn then result = 1; return; end if;
+    if x = '' and y = '' then
+      var xs = verTail(xd);
+      var ys = verTail(yd);
+      if xs = ys then result = 0;
+      elsif xs = '' then result = 1;
+      elsif ys = '' then result = -1;
+      elsif xs < ys then result = -1;
+      else result = 1;
+      end if;
+      return;
+    end if;
+    if x = '' then result = -1; return; end if;
+    if y = '' then result = 1; return; end if;
+  end loop;
+end fun;
+
+// does the exact version/tag `have` satisfy the declaration `decl`?
+fun verSatisfies(decl, have)
+  if not verIsMin(decl) then result = (decl = have); return; end if;
+  if have = '' then result = false; return; end if;
+  var need = verNeed(decl);
+  if not verParsable(need) or not verParsable(have) then result = false; return; end if;
+  result = verCmp(have, need) >= 0;
+end fun;
+
+// merge two declarations for the same source; the stronger lower bound wins.
+// '' means no single version can satisfy both.
+fun verMerge(a, b)
+  if a = b then result = a; return; end if;
+  if verIsMin(a) and verIsMin(b) then
+    if verCmp(verNeed(a), verNeed(b)) >= 0 then result = a; else result = b; end if;
+    return;
+  end if;
+  if verIsMin(a) and verSatisfies(a, b) then result = b; return; end if;
+  if verIsMin(b) and verSatisfies(b, a) then result = a; return; end if;
+  result = '';
+end fun;
+
+// does a declaration match a resolved entry? r.version is the declared
+// constraint; r.tag (new manifests) is the tag tidy actually chose.
+fun pkgVerOK(decl, r)
+  if r = nil then result = false; return; end if;
+  var tag = r.tag or '';
+  var ver = r.version or '';
+  if verIsMin(decl) then
+    if tag <> '' then result = verSatisfies(decl, tag);
+    elsif verIsMin(ver) then result = verCmp(verNeed(ver), verNeed(decl)) >= 0;
+    else result = verSatisfies(decl, ver);
+    end if;
+  else
+    result = ver = decl;
+  end if;
 end fun;
 
 // --- resolved dependency graph (read-only) -------------------------------
@@ -391,7 +519,9 @@ fun pkgResolve(parentDir, m, name, tag, rejectQuote)
   var k = PkgResSeen[name];
   if k <> nil then
     var ki = k - 1;
-    if PkgResSrc[ki] <> eff or PkgResVer[ki] <> ver then
+    var seen = nil;
+    if PkgResRoot <> nil then seen = PkgResRoot[name]; end if;
+    if PkgResSrc[ki] <> eff or not pkgVerOK(ver, seen) then
       raise tag & ": version conflict for '" & name & "'";
     end if;
     return;
@@ -401,7 +531,7 @@ fun pkgResolve(parentDir, m, name, tag, rejectQuote)
   if r = nil then
     raise tag & ": package '" & name & "' is not installed; run 'fun package tidy'";
   end if;
-  if (r.source or '') <> eff or (r.version or '') <> ver then
+  if (r.source or '') <> eff or not pkgVerOK(ver, r) then
     raise tag & ": package '" & name & "' changed since tidy; run 'fun package tidy'";
   end if;
   var dir = eff;

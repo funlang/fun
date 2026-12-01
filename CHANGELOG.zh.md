@@ -6,6 +6,13 @@
 
 ## [Unreleased]
 
+- `package.fun` 依赖支持最低版本：`version: '>=v1.2.3'`。`fun package tidy`
+  会解析到满足条件的最高 git tag，并把该 tag 和固定的 commit 写入 `resolved`
+  段，因此 `fun run` 与 `fun pack` 仍然可复现、可离线。不带前缀的版本仍是精确
+  的 tag、分支或 commit。多个依赖方声明不同最低版本时取较高者；精确版本必须
+  满足旁边的限制。`fun package add` 的 `--version` 也接受同样写法。缓存键现在
+  会去掉结尾的斜杠，这类来源可以复用已有克隆。
+
 ## [9.5.8] - 2026-11-29
 
 - 新增 `smtp`：发信客户端。`smtp.open(host, port, opts)` 建立会话（EHLO、经

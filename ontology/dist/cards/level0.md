@@ -1,6 +1,6 @@
 # Fun language card
 
-Fun 9.5.7, ontology v0.1.0.
+Fun 9.5.8, ontology v0.1.0.
 
 ## Syntax
 

@@ -32,7 +32,7 @@ fun package()
     lib: '',
     'fun': '9.5.7',
     dependencies: [
-      'hello': [source: 'github.com/acme/hello', version: 'v1.0.0'],
+      'hello': [source: 'github.com/acme/hello', version: '>=v1.0.0'],
       'local': [source: '../libs/local']
     ],
     // >>> generated - do not edit; run 'fun package tidy' to refresh
@@ -42,12 +42,15 @@ fun package()
 end fun;
 ```
 
-- `fun package add <name> <source> [--version <v>]` and `remove <name>` edit
-  only the `dependencies` set; versions are exact tags, branches, or commits.
+- `fun package add <name> <source> [--version <v>|>=<v>]` and `remove <name>`
+  edit only the `dependencies` set. A bare version is an exact tag, branch, or
+  commit; `>=v1.2.3` is a minimum that tidy resolves to the highest matching
+  tag. Use a minimum to stop editing every dependent when a library releases.
 - `fun package tidy` installs the declared revisions into the shared `~/.fun`
   cache (`FUN_HOME` overrides it), verifies git tree hashes, and writes the
-  `resolved` block. Path dependencies are used in place; only git
-  dependencies need `git`.
+  `resolved` block. A minimum records the chosen tag in `tag:` and pins its
+  commit, so `run` stays reproducible and offline. Path dependencies are used
+  in place; only git dependencies need `git`.
 - `fun run [args...]` runs the manifest `bin` from the project root. Inside a
   project, `fun <script>` is the flat mode of the same launcher: it runs the
   given script with the project's dependencies available.
@@ -74,8 +77,9 @@ myapp/
 ```
 
 `fun package tidy` is the only step that writes to the cache; `fun run` and
-`fun test` never fetch. Version tags may be branches or commits, but pinning a
-tag is recommended for reproducible builds.
+`fun test` never fetch. An exact tag is the most reproducible choice; a
+minimum re-resolves only when you run `fun package tidy`, and its commit pin
+keeps every run identical afterwards.
 
 ## Tests
 
