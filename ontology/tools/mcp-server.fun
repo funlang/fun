@@ -18,6 +18,13 @@
 //   fun_check        {code}                  parse without executing top level
 //   stdlib_search    {query, limit}          standard library index search
 //
+// Resources:
+//   ontology://index                         all concepts as id/name/level/summary JSON
+//   ontology://concepts/{id}                 one full concept as JSON
+//
+// Prompts:
+//   fun-task {task}                          task-specific prompt pack
+//
 // This server never writes to stdout except JSON-RPC responses. Keep stderr
 // for diagnostics.
 
@@ -52,14 +59,36 @@ fun doSearch(a)
   result = McpText(arr.@toJson(json: true));
 end fun;
 
+fun conceptJson(id)
+  var c = index(O)[id];
+  if c = nil then result = nil; else result = c.@toJson(json: true); end if;
+end fun;
+
 fun doGet(a)
-  var idx = index(O);
-  var c = idx[a.id];
-  if c = nil then
+  var text = conceptJson(a.id);
+  if text = nil then
     result = McpErrorResult('Unknown concept: ' & (a.id or ''));
   else
-    result = McpText(c.@toJson(json: true));
+    result = McpText(text);
   end if;
+end fun;
+
+fun doIndexResource(uri)
+  var out = new [];
+  for c in O.concepts do
+    out.@add(new [id: c.id, name: c.name, level: c.level, summary: c.summary]);
+  end do;
+  result = out.@toJson(json: true);
+end fun;
+
+fun doConceptResource(a)
+  var text = conceptJson(a.id);
+  if text = nil then raise 'Unknown concept: ' & (a.id or ''); end if;
+  result = text;
+end fun;
+
+fun doTaskPrompt(a)
+  result = context(O, a.task or '', 4000, 1);
 end fun;
 
 fun doContext(a)
@@ -196,5 +225,11 @@ S.addTool('fun_context', 'Compile a token-budgeted Fun context pack for a task.'
 S.addTool('fun_run', 'Run Fun code in a child process and return exitCode, stdout and stderr.', runSchema, doRun);
 S.addTool('fun_check', 'Parse Fun code without running its top-level statements.', checkSchema, doCheck);
 S.addTool('stdlib_search', 'Search the pure-Fun standard library index by module, function or class name.', stdlibSchema, doStdlib);
+
+var taskArgs = new [];
+taskArgs.@add(new [name: 'task', description: 'What the agent is trying to write', required: true]);
+S.addResource('concept-index', 'ontology://index', 'All Fun concepts as id/name/level/summary JSON.', 'application/json', doIndexResource);
+S.addResourceTemplate('concept', 'ontology://concepts/{id}', 'One full concept as JSON.', 'application/json', doConceptResource);
+S.addPrompt('fun-task', 'Compile a token-budgeted Fun context pack for a task.', taskArgs, doTaskPrompt);
 
 McpStdioServer(S).run();

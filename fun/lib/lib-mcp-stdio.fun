@@ -18,7 +18,12 @@
 //     c.initialize('my-client', '1.0');
 //     c.listTools();
 //     c.callTool('search', new [query: 'x']);
-//     var r = c.run();   // r.protocolVersion / r.serverInfo / r.tools / r.calls
+//     c.listResources();
+//     c.readResource('docs://index');
+//     c.listPrompts();
+//     c.getPrompt('task', new [task: 'x']);
+//     var r = c.run();   // r.tools / r.calls / r.resources / r.contents /
+//                        // r.prompts / r.messages (plus r.description)
 //
 // run() raises when the server times out, exits non-zero, dies before answering
 // every queued request, or writes a non-JSON line to stdout. A tool-level error
@@ -106,11 +111,15 @@ class McpStdioClient(cmd, args, opts)
   var cmd     = cmd;
   var args    = args;
   var opts    = opts;
-  var lines   = new [];
-  var nextId  = 1;
-  var initId  = nil;
-  var listId  = nil;
-  var callIds = new [];
+  var lines        = new [];
+  var nextId       = 1;
+  var initId       = nil;
+  var listId       = nil;
+  var callIds      = new [];
+  var resListId    = nil;
+  var readIds      = new [];
+  var promptListId = nil;
+  var promptIds    = new [];
 
   // queue the initialize handshake (request + initialized notification)
   fun initialize(name, version)
@@ -135,6 +144,39 @@ class McpStdioClient(cmd, args, opts)
     if arguments <> nil then p.arguments = arguments; end if;
     callIds.@add(nextId);
     lines.@add(McpRequest(nextId, 'tools/call', p).@toJson(json: true));
+    nextId += 1;
+    result = this;
+  end fun;
+
+  fun listResources()
+    resListId = nextId;
+    lines.@add(McpRequest(nextId, 'resources/list', McpEmptyMap()).@toJson(json: true));
+    nextId += 1;
+    result = this;
+  end fun;
+
+  // repeatable; r.contents collects every content item in queue order
+  fun readResource(uri)
+    var p = new [uri: uri];
+    readIds.@add(nextId);
+    lines.@add(McpRequest(nextId, 'resources/read', p).@toJson(json: true));
+    nextId += 1;
+    result = this;
+  end fun;
+
+  fun listPrompts()
+    promptListId = nextId;
+    lines.@add(McpRequest(nextId, 'prompts/list', McpEmptyMap()).@toJson(json: true));
+    nextId += 1;
+    result = this;
+  end fun;
+
+  // repeatable; r.messages collects messages, r.description keeps the first
+  fun getPrompt(name, arguments)
+    var p = new [name: name];
+    if arguments <> nil then p.arguments = arguments; end if;
+    promptIds.@add(nextId);
+    lines.@add(McpRequest(nextId, 'prompts/get', p).@toJson(json: true));
     nextId += 1;
     result = this;
   end fun;
@@ -184,6 +226,33 @@ class McpStdioClient(cmd, args, opts)
       var lres = _respResult(byId[listId], 'tools/list');
       out.tools = lres.tools;
     end if;
+    if resListId <> nil then
+      var rres = _respResult(byId[resListId], 'resources/list');
+      out.resources = rres.resources;
+    end if;
+    var contents = new [];
+    for rid in readIds do
+      var rr = _respResult(byId[rid], 'resources/read');
+      var cs = rr.contents;
+      if cs = nil then raise 'mcp client: resources/read returned no contents'; end if;
+      for c in cs do contents.@add(c); end do;
+    end do;
+    out.contents = contents;
+    if promptListId <> nil then
+      var pres = _respResult(byId[promptListId], 'prompts/list');
+      out.prompts = pres.prompts;
+    end if;
+    var messages = new [];
+    var pdesc = nil;
+    for pid in promptIds do
+      var pr = _respResult(byId[pid], 'prompts/get');
+      var ms = pr.messages;
+      if ms = nil then raise 'mcp client: prompts/get returned no messages'; end if;
+      for m in ms do messages.@add(m); end do;
+      if pdesc = nil and pr.description <> nil then pdesc = pr.description; end if;
+    end do;
+    out.messages = messages;
+    if pdesc <> nil then out.description = pdesc; end if;
     var calls = new [];
     for cid in callIds do
       var cr = byId[cid];

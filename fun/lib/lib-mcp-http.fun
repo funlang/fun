@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: MIT
 
 // lib-mcp-http: Streamable HTTP transport for lib-mcp on top of http-server.
-// POST /mcp carries one JSON-RPC message and answers one application/json
-// response; the initialize response carries Mcp-Session-Id and every later
-// request must echo it (400 without the header, 404 for unknown sessions).
-// Notifications answer 202. GET /mcp answers 405 — no server-initiated SSE
-// stream in v1 — and other methods 405 via http-server routing.
+// POST /mcp carries one JSON-RPC message and answers application/json, or a
+// single-message SSE stream when Accept contains text/event-stream. The
+// initialize response carries Mcp-Session-Id and every later request must
+// echo it (400 without the header, 404 for unknown sessions). Notifications
+// answer 202. GET /mcp answers 405 (no server-initiated stream) and other
+// methods 405 via http-server routing. Origin, when present, must match Host.
 //
 //     use 'lib-mcp.fun';
 //     use 'lib-mcp-http.fun';
@@ -28,7 +29,47 @@ use 'uuid.fun';
 var _mcpSrv     = nil;
 var _mcpSessions = McpEmptyMap();
 
+// absent Origin (curl, SDK clients) is fine; present Origin must match Host
+fun _mcpOriginOk(req)
+  var o = req.header('origin');
+  if o = nil or o = '' then result = true; return; end if;
+  var h = req.header('host');
+  if h = nil or h = '' then result = false; return; end if;
+  var s = o.lower();
+  var i = s.subpos('://');
+  if i >= 0 then s = s.substr(i + 3); end if;
+  var j = s.subpos('/');
+  if j >= 0 then s = s.substr(0, j); end if;
+  result = s = h.lower();
+end fun;
+
+fun _mcpWantsSse(req)
+  var a = req.header('accept') or '';
+  result = a.lower().subpos('text/event-stream') >= 0;
+end fun;
+
+// single-message stream: write the raw response and close the connection
+fun _mcpSse(res, resp)
+  var h = res.hdrs;
+  if h = nil then h = new []; end if;
+  h['Content-Type'] = 'text/event-stream';
+  h['Cache-Control'] = 'no-cache';
+  h['Connection'] = 'close';
+  var lf = 10.toChar();
+  var raw = res.server.HttpCode(200) & res.server.HttpHeaders(h) & 13.toChar() & lf;
+  raw &= 'event: message' & lf;
+  raw &= 'data: ' & resp.@toJson(json: true) & lf & lf;
+  res.code = 200;
+  res.sent = true;
+  res.server.Send(raw, res.sock);
+  res.server.close(res.sock);
+end fun;
+
 fun _mcpPost(req, res)
+  if not _mcpOriginOk(req) then
+    res.status(403).text('mcp: invalid origin');
+    return;
+  end if;
   var msg = nil;
   try
     // strict mode: lenient getJson silently FD-parses garbage
@@ -47,7 +88,7 @@ fun _mcpPost(req, res)
     var nid = UUID();
     _mcpSessions[nid] = true;
     res.header('Mcp-Session-Id', nid);
-    res.json(resp);
+    if _mcpWantsSse(req) then _mcpSse(res, resp); else res.json(resp); end if;
     return;
   end if;
   // every other message needs a valid session
@@ -69,11 +110,15 @@ fun _mcpPost(req, res)
     res.status(202).text('');
     return;
   end if;
-  res.json(resp);
+  if _mcpWantsSse(req) then _mcpSse(res, resp); else res.json(resp); end if;
 end fun;
 
 fun _mcpGet(req, res)
-  res.status(405).header('Allow', 'POST').text('mcp: SSE streaming not supported');
+  if not _mcpOriginOk(req) then
+    res.status(403).text('mcp: invalid origin');
+    return;
+  end if;
+  res.status(405).header('Allow', 'POST').text('mcp: server-initiated SSE not supported');
 end fun;
 
 // wire routes and return the HttpServer; run() serves, runOnce() drives

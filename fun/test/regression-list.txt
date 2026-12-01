@@ -142,3 +142,4 @@ compile-inline-scope.fun	test/compile-inline-scope.fun	snap
 var-ref-args.fun	test/var-ref-args.fun	snap
 lib-worker-test.fun	test/lib-worker-test.fun	snap
 lib-mcp-test.fun	test/lib-mcp-test.fun	snap
+lib-mcp-http-test.fun	test/lib-mcp-http-test.fun	snap

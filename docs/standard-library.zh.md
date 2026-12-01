@@ -293,17 +293,36 @@ McpStdioServer(s).run();                 // 在 stdin/stdout 上服务
   `content`/`isError` 的 result map 或 nil（空文本）；handler 抛错转为
   `isError` 结果，不断开连接。未知 tool 回 -32602。
 - initialize 按 spec 协商协议版本：`McpVersions` 从新到旧列出支持的版本，
-  客户端带来的版本在列表内则原样回显，否则返回最新版本。
+  客户端带来的版本在列表内则原样回显，否则返回最新版本。capabilities 恒带
+  tools、resources（`subscribe: false, listChanged: false`）与 prompts 三段。
+- `addResource(name, uri, description, mimeType, handler)` 注册静态资源；
+  `addResourceTemplate(name, uriTemplate, description, mimeType, handler)`
+  注册整段 `{var}` 捕获的 URI 模板。`resources/read` 先查静态表，再按注册
+  顺序匹配模板；handler 对静态资源收 URI 字符串，对模板收捕获变量 map，
+  返回文本或带 `contents` 的 map。
+- `addPrompt(name, description, arguments, handler)` 注册 prompt；
+  `prompts/get` 校验 `required` 参数后把参数 map 交给 handler，字符串返回
+  包装成一条 user 文本消息（带 `messages` 的 map 原样返回）。
+- 未知资源/prompt、缺必选 prompt 参数回 -32602；资源/prompt handler 抛错回
+  -32603（与 tools 不同，tools 的业务错误是 `isError` 结果）。
 - stdio 传输是 newline-delimited JSON-RPC（UTF-8 单行）：stdout 只写协议
   消息、诊断走 stderr；空行跳过，坏 JSON 行回 -32700 且继续读，EOF 正常退出。
-- `McpStdioClient` 批处理模式驱动子进程：`initialize`/`listTools`/`callTool`
-  排队，`run()` 一次发全部请求、按 id 匹配响应（Fun 暂无交互式子进程
-  stdio）。超时、非零退出、缺响应或坏响应行 raise；tool 级错误以 `isError`
-  结果出现在 `calls` 里。
+- `McpStdioClient` 批处理模式驱动子进程：`initialize`/`listTools`/`callTool`/
+  `listResources`/`readResource`/`listPrompts`/`getPrompt` 排队，`run()` 一次
+  发全部请求、按 id 匹配响应（Fun 暂无交互式子进程 stdio）。结果分别挂
+  `protocolVersion`/`serverInfo`/`tools`/`calls`、`resources`、展平的
+  `contents`、`prompts`、展平的 `messages`（prompt 另带 `description`）。
+  超时、非零退出、缺响应或坏响应行 raise；tool 级错误以 `isError` 结果出现
+  在 `calls` 里。
 - HTTP 传输（`lib-mcp-http`）实现 Streamable HTTP 的 v1 子集：`POST /mcp`
-  一问一答；initialize 响应带 `Mcp-Session-Id`，后续请求必须回带（缺失 400、
-  未知 404）；通知回 202；GET 405（暂无服务器主动 SSE 流）。
-- `resources`/`prompts` 保持空列表；OAuth、sampling/roots 等暂不支持。
+  一问一答；`Accept` 含 `text/event-stream` 时回单消息 SSE 流
+  （`event: message`、`data: <response>`、`Connection: close`，无
+  `Content-Length`），否则回 `application/json`。initialize 响应带
+  `Mcp-Session-Id`，后续请求必须回带（缺失 400、未知 404）；通知回 202，
+  HTTP 层错误保持 JSON/text。有 `Origin` 时其 host 必须与 `Host` 一致，
+  否则 403；无 `Origin`（curl/SDK）放行。GET 仍回 405（暂无服务器主动 SSE 流）。
+- `resources/subscribe`、服务器主动 SSE、分页（`nextCursor`）、OAuth、
+  sampling/roots 等暂不支持。
 
 ## 环境变量
 
