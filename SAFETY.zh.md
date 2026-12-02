@@ -136,7 +136,7 @@
 | `CCallback.GetProc` | `winapi.pas` 行 285 | `VirtualAlloc(..., PAGE_EXECUTE_READWRITE)` 分配可执行内存并写机器码 |
 | `NewObj`(COM) | `winole.pas` | 创建 / 调用任意 COM 对象 |
 
-**放大层**(自我宿主库,底层依赖上面原语,连锁抛异常即预期):`lib-tcc.fun`、`lib-jit.fun`、`lib-asm-pro.fun`、`lib-asm.fun`、`lib-winapi.fun`、`lib-winsock.fun`、`lib-registry.fun`、`lib-zlib.fun`、`process.fun`。
+**放大层**(自我宿主库,底层依赖上面原语,连锁抛异常即预期):`lib-tcc.fun`、`lib-jit.fun`、`lib-asm-pro.fun`、`lib-asm-a64.fun`、`lib-asm.fun`、`lib-winapi.fun`、`lib-winsock.fun`、`lib-registry.fun`、`lib-zlib.fun`、`process.fun`。
 
 `process.run` 通过 `getapi` 执行外部命令，属于 NAT 放大面；严格档由 `getapi` 拦截，报 `process.run: native process execution is disabled in safe mode`。
 

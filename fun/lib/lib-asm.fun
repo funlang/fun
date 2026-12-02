@@ -203,6 +203,7 @@ class AssemblyBase(args, code, names)
     end if;
 
     Run   = nil.getapi(ptr, args);
+    call  = Run;
     return this;
   end fun;
 end class;

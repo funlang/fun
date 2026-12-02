@@ -31,6 +31,7 @@ to get wrong. For syntax and language semantics, see the
 - [CSV](#csv)
 - [JSON Schema](#json-schema)
 - [C declarations and structures](#c-declarations-and-structures)
+- [JIT and machine code](#jit-and-machine-code)
 - [Platform-split convention](#platform-split-convention)
 
 ---
@@ -44,7 +45,7 @@ to get wrong. For syntax and language semantics, see the
 - **System / IO**: `lib-file`, `lib-os`, `lib-host`, `lib-path`, `lib-stream`, `lib-input`, `lib-zlib`, `lib-sse-compress`, `env`, `cli`, `fs`, `io`, `process`, `logging`, `runtime`, `cron`, `lib-time`, `lib-cmdline`, `lib-proc`
 - **Network**: `lib-winsock`, `lib-netif`, `lib-icmp`, `lib-ajax`, `lib-jsonrpc`, `http-server`, `http-client`, `http-auth`, `http-bearer`, `http-cors`, `http-multipart`, `http-session`, `jwt`, `lib-mcp`
 - **Databases**: `lib-orm`, `lib-orm-pro`, `lib-orm-gen`, `lib-orm-rpc`, `lib-orm-cte`, `lib-ado`, `lib-ado-schema`
-- **Native / low-level**: `lib-winapi`, `lib-winole`, `lib-registry`, `lib-cwinapi`, `lib-cstruct`, `lib-tcc` (C compile), `lib-jit`, `lib-asm`, `lib-asm-pro`, `lib-eval`
+- **Native / low-level**: `lib-winapi`, `lib-winole`, `lib-registry`, `lib-cwinapi`, `lib-cstruct`, `lib-tcc` (C compile), `lib-jit`, `lib-asm`, `lib-asm-pro`, `lib-asm-a64`, `lib-eval`
 - **UI**: `lib-ui`, `lib-ui-base`, `lib-dialog`, `lib-trayicon`
 - **Concurrency / async**: `lib-async`, `lib-jsasync`, `lib-bind`, `lib-message`, `lib-worker`
 - **Sandbox**: `lib-jsbox`
@@ -834,6 +835,17 @@ small: it handles direct `struct Name { ... }` declarations, not the C
 preprocessor or multi-file headers. Pointer-sized fields follow the 32-bit
 Win32 layout used by `lib-cwinapi`; for pointer-heavy 64-bit APIs prefer an
 explicit `getapi` signature with `p`.
+
+## JIT and machine code
+
+`NewJit(code, args, names, name)` compiles `#!C`/`#!c` with the bundled Tiny C
+Compiler (`name` selects the C symbol) and sends everything else to the host
+assembly backend: `AssemblyPro` on x86_64/i386, `AssemblyA64` on aarch64
+(macOS/Linux). The `#!asm` path executes only on the matching CPU; other hosts
+raise instead of falling back. `ccompile` works on Windows x64, Linux
+x64/aarch64 and macOS x64/arm64 when libtcc is next to the executable; a
+missing library raises on first use. See `fun/lib/lib-jit.fun`,
+`lib-asm-pro.fun` and `lib-asm-a64.fun` for the assembly syntax and ABI.
 
 ## Platform-split convention
 

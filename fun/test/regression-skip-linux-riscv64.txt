@@ -12,7 +12,7 @@ lib-asm-lnx.fun	x86-64 assembly backend
 lib-asm-x64.fun	x86-64 assembly backend
 fractal-asm-x64.fun	x86-64 assembly backend
 lib-asm-a64.fun	aarch64 assembly backend, wrong cpu
-lib-jit-test.fun	JIT backend emits x86-64
+lib-jit-test.fun	no JIT backend on this cpu (raises)
 lib-tcc-test.fun	no TinyCC riscv64 backend
 
 # --- host toolchain / services ---------------------------------------------

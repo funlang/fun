@@ -5,9 +5,9 @@
 // libtcc.dll next to fun.exe; on Linux the build produces libtcc.so from
 // src/3rd/tcc and places it next to funcmd, and funcmd is linked with
 // -rpath $ORIGIN so the bare name resolves (see art/notes/library-port-plan.md).
-// macOS x86_64 builds libtcc.dylib from the same source and places it next to
-// funcmd. Apple Silicon still lacks a Darwin arm64 TCC backend, so `tcc` stays
-// nil there and the JIT C path raises.
+// macOS x64 and arm64 build libtcc.dylib from the same source (arm64 applies
+// patches/tcc-darwin-arm64.patch) and place it next to funcmd; if the library
+// is missing, the module still loads and ccompile raises on first use.
 var tccdll = 'libtcc.dll';
 var _tccos = 'host'.arg().getJson(fd: true).os;
 // 32-bit Windows still goes through the legacy winapi.pas getapi, which passes

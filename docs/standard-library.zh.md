@@ -28,6 +28,7 @@ Windows、raw socket 或仅 macOS 的后端。
 - [CSV](#csv)
 - [JSON Schema](#json-schema)
 - [C 声明与结构体](#c-声明与结构体)
+- [JIT 与机器码](#jit-与机器码)
 - [平台拆分惯例](#平台拆分惯例)
 
 ---
@@ -41,7 +42,7 @@ Windows、raw socket 或仅 macOS 的后端。
 - **系统 / IO**：`lib-file`、`lib-os`、`lib-host`、`lib-path`、`lib-stream`、`lib-input`、`lib-zlib`、`lib-sse-compress`、`env`、`cli`、`fs`、`io`、`process`、`logging`、`runtime`、`cron`、`lib-time`、`lib-cmdline`、`lib-proc`
 - **网络**：`lib-winsock`、`lib-netif`、`lib-icmp`、`lib-ajax`、`lib-jsonrpc`、`http-server`、`http-client`、`http-auth`、`http-bearer`、`http-cors`、`http-multipart`、`http-session`、`jwt`、`lib-mcp`
 - **数据库**：`lib-orm`、`lib-orm-pro`、`lib-orm-gen`、`lib-orm-rpc`、`lib-orm-cte`、`lib-ado`、`lib-ado-schema`
-- **原生 / 底层**：`lib-winapi`、`lib-winole`、`lib-registry`、`lib-cwinapi`、`lib-cstruct`、`lib-tcc`（C 编译）、`lib-jit`、`lib-asm`、`lib-asm-pro`、`lib-eval`
+- **原生 / 底层**：`lib-winapi`、`lib-winole`、`lib-registry`、`lib-cwinapi`、`lib-cstruct`、`lib-tcc`（C 编译）、`lib-jit`、`lib-asm`、`lib-asm-pro`、`lib-asm-a64`、`lib-eval`
 - **UI**：`lib-ui`、`lib-ui-base`、`lib-dialog`、`lib-trayicon`
 - **并发 / 异步**：`lib-async`、`lib-jsasync`、`lib-bind`、`lib-message`、`lib-worker`
 - **沙箱**：`lib-jsbox`
@@ -739,6 +740,15 @@ var point = CStruct('struct Point { int x; int y; };', [x: 3, y: 4]);
 回调字段。解析器刻意保持精简：只处理直接的 `struct Name { ... }` 声明，不处理
 C 预处理器或多文件头文件。指针宽度字段沿用 `lib-cwinapi` 的 32 位 Win32 布局；
 指针较多的 64 位 API 建议用带 `p` 的显式 `getapi` 签名。
+
+## JIT 与机器码
+
+`NewJit(code, args, names, name)` 把 `#!C`/`#!c` 交给内置 Tiny C 编译器
+（`name` 选择 C 符号），其余交给宿主汇编后端：x86_64/i386 用 `AssemblyPro`，
+aarch64（macOS/Linux）用 `AssemblyA64`。`#!asm` 只在匹配的 CPU 上执行，其他
+宿主明确报错而不是回退。可执行文件旁有 libtcc 时，`ccompile` 在 Windows x64、
+Linux x64/aarch64 和 macOS x64/arm64 均可用；缺少库时首次调用报错。汇编语法
+与 ABI 见 `fun/lib/lib-jit.fun`、`lib-asm-pro.fun`、`lib-asm-a64.fun`。
 
 ## 平台拆分惯例
 
