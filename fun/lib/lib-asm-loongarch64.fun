@@ -490,7 +490,8 @@ end class;
 // LoongArch does not keep I-cache and D-cache coherent: after writing code to
 // mmap'd memory the instruction cache must be invalidated (ibar 0, which is
 // what GCC's libgcc __clear_cache uses), or the cpu may execute stale bytes.
-// Bind the libgcc/libc spelling and refuse to JIT silently if none is found.
+// Bind the libgcc/libc spelling, which takes (begin, end), and wrap it to
+// lib-asm's (start, len) contract; refuse to JIT silently if none is found.
 if _la_cpu = 'loongarch64' then
   var _la_clr = nil;
   for lib in ['libc.so.6', 'libgcc_s.so.1'] do
@@ -498,5 +499,5 @@ if _la_cpu = 'loongarch64' then
       try _la_clr = lib.getapi('__clear_cache', 'pp:i'); except _la_clr = nil; end try;
     end if;
   end do;
-  if _la_clr <> nil then _asm_flush = _la_clr; end if;
+  if _la_clr <> nil then _asm_flush = (p, n) -> _la_clr(p, p + n); end if;
 end if;

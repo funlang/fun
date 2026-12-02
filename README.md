@@ -271,7 +271,7 @@ What makes Fun unusual is how far a script can go without a separate toolchain:
 | JIT          | `NewJit(...)`                     | dispatch between C (TCC) and assembly           |
 | Machine code | `Assembly(code, ...).Load()`      | inline assembly, executable memory allocation   |
 
-For example, `lib-tcc` loads `libtcc.dll` on Windows, `libtcc.so` on Linux and `libtcc.dylib` on macOS x64, and exposes `tcc_new`, `tcc_compile_string`, `tcc_get_symbol`, ... so you can compile C source from a string and call the resulting symbol immediately. `lib-asm` allocates executable memory, writes machine code, and invokes it; `lib-jit` picks the right path based on the source (`#!c` → TCC, otherwise assembly).
+For example, `lib-tcc` loads `libtcc.dll` on Windows, `libtcc.so` on Linux and `libtcc.dylib` on macOS x64/arm64, and exposes `tcc_new`, `tcc_compile_string`, `tcc_get_symbol`, ... so you can compile C source from a string and call the resulting symbol immediately. `lib-asm` allocates executable memory, writes machine code, and invokes it; `lib-jit` picks the right path based on the source (`#!c` → TCC, otherwise the host assembly backend: `AssemblyPro` on x86_64/i386, `AssemblyA64` on aarch64).
 
 A single script can mix both: `NewJit` compiles C **and** inline assembly at runtime, and each can call straight back into a Fun function (`@toCallback`). See [`test-jit-cb.fun`](fun/demos/benchmarks/test-jit-cb.fun) for a complete example. The `#!C` path is portable; assembly is architecture-specific.
 
@@ -453,7 +453,7 @@ helpers). The full module map and usage notes live in the
 - **System / IO**: `lib-file`, `lib-os`, `lib-host`, `lib-path`, `lib-stream`, `lib-input`, `lib-zlib`, `lib-sse-compress`, `env`, `cli`, `fs`, `io`, `process`, `logging`, `runtime`, `cron`, `lib-time`, `lib-cmdline`, `lib-proc`
 - **Network**: `lib-winsock`, `lib-netif`, `lib-icmp`, `lib-ajax`, `lib-jsonrpc`, `http-server`, `http-client`, `http-auth`, `http-bearer`, `http-cors`, `http-multipart`, `http-session`, `jwt`, `tls`, `smtp`
 - **Databases**: `lib-orm`, `lib-orm-pro`, `lib-orm-gen`, `lib-orm-rpc`, `lib-orm-cte`, `lib-ado`, `lib-ado-schema`
-- **Native / low-level**: `lib-winapi`, `lib-winole`, `lib-registry`, `lib-cwinapi`, `lib-cstruct`, `lib-tcc` (C compile), `lib-jit`, `lib-asm`, `lib-asm-pro`, `lib-eval`
+- **Native / low-level**: `lib-winapi`, `lib-winole`, `lib-registry`, `lib-cwinapi`, `lib-cstruct`, `lib-tcc` (C compile), `lib-jit`, `lib-asm`, `lib-asm-pro`, `lib-asm-a64`, `lib-eval`
 - **UI**: `lib-ui`, `lib-ui-base`, `lib-dialog`, `lib-trayicon`
 - **Concurrency / async**: `lib-async`, `lib-jsasync`, `lib-bind`, `lib-message`, `lib-worker`
 - **Sandbox**: `lib-jsbox`

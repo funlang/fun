@@ -8,8 +8,7 @@
 # expected/linux-aarch64/ snapshot because its live-exec line depends on the
 # host cpu ("exec: 42" here, "exec: skip (cpu=x86_64)" elsewhere).
 #
-# --- x86-64-only native code generation -----------------------------------
+# --- x86-64-only assembly backends ----------------------------------------
 lib-asm-lnx.fun	x86-64 assembly backend (no arm64 Linux codegen)
 lib-asm-x64.fun	x86-64 assembly backend
 fractal-asm-x64.fun	x86-64 assembly backend
-lib-jit-test.fun	JIT backend emits x86-64

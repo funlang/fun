@@ -222,6 +222,16 @@ ret
 `);
 ?. 'callback: ' & ((ch.length() > 0) and 'encoded' or 'EMPTY');
 
+if cpu = 'arch64' then
+  var namedRun = AssemblyA64('i:i', `#!asm i:i
+mov x9, <cb>
+br x9
+`, [cb: cb.@toCallback(nil, 'i:i', true)]);
+  namedRun.Load();
+  if namedRun.Run(41) <> 42 then raise 'lib-asm-a64: callback failed'; end if;
+  namedRun.Delete();
+end if;
+
 // Out-of-range / misaligned operands must raise (gas rejects these too; the
 // keystone oracle is lenient here, so this is asserted directly).
 var rejected = 0;

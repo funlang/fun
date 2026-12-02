@@ -483,9 +483,8 @@ end class;
 
 // ----------------------------------------------------------- icache flush
 // RISC-V keeps the instruction cache coherent only through `fence.i`; on
-// Linux the libgcc/libc `__clear_cache` helper does it. Bind it so a JIT
-// call after writing code sees the new bytes, and refuse to run unflushed
-// code on a riscv64 host when no helper resolved.
+// Linux the libgcc/libc `__clear_cache` helper does it with (begin, end),
+// so wrap it to lib-asm's (start, len) contract.
 if _rv_cpu = 'riscv64' then
   var _rv_clr = nil;
   for lib in ['libc.so.6', 'libgcc_s.so.1'] do
@@ -493,5 +492,5 @@ if _rv_cpu = 'riscv64' then
       try _rv_clr = lib.getapi('__clear_cache', 'pp:i'); except _rv_clr = nil; end try;
     end if;
   end do;
-  if _rv_clr <> nil then _asm_flush = _rv_clr; end if;
+  if _rv_clr <> nil then _asm_flush = (p, n) -> _rv_clr(p, p + n); end if;
 end if;

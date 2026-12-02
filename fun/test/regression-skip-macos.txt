@@ -17,8 +17,7 @@ ffi-libc-fallback.fun	Linux musl/soname name-resolution probe
 # The ffi-*.fun tests are host-aware now (LibC()/DyLib() from lib-host, and
 # libffitest is built as .dylib by fun/test/ffi/build.sh), so they run on macOS
 # too. If getapi/ABI breaks on Darwin, they fail here rather than being hidden.
-# --- native code generation (not ported to macOS) -------------------------
-lib-jit-test.fun	JIT backend is Windows/Linux only
+# --- x86-64-only native code generation -----------------------------------
 lib-asm-lnx.fun	Linux x86-64 executable memory
 lib-asm-x64.fun	x86-64 assembly backend (no arm64 macOS support)
 fractal-asm-x64.fun	x86-64 assembly backend

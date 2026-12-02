@@ -15,6 +15,14 @@ This project records notable changes in the style of [Keep a Changelog](https://
   it. `fun package add` accepts the same syntax in `--version`. Cache keys
   also drop a trailing slash now, so those sources reuse the existing clone.
 
+- `lib-jit` now selects the assembly backend from the host CPU: `#!asm` uses
+  `AssemblyA64` on macOS/Linux aarch64 and `AssemblyPro` on x86_64/i386, while
+  `#!C` still goes through TCC. The `lib-tcc` header now matches the existing
+  macOS x64/arm64 support; `lib-jit-test` runs on macOS x64/arm64 and Linux
+  arm64. AArch64 `<name>` callbacks encode the address in the right byte order,
+  Linux uses the `__clear_cache(begin, end)` convention, and assembly results
+  forward `.call` arguments.
+
 ## [9.5.8] - 2026-11-29
 
 - `smtp` adds a mail-sending client: `smtp.open(host, port, opts)` builds a

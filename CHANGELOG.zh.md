@@ -13,6 +13,13 @@
   满足旁边的限制。`fun package add` 的 `--version` 也接受同样写法。缓存键现在
   会去掉结尾的斜杠，这类来源可以复用已有克隆。
 
+- `lib-jit` 按 host CPU 选择汇编后端：`#!asm` 在 macOS/Linux aarch64 上走
+  `AssemblyA64`，在 x86_64/i386 上走 `AssemblyPro`，`#!C` 仍走 TCC。`lib-tcc`
+  的模块头改为与既有的 macOS x64/arm64 支持一致；`lib-jit-test` 在 macOS
+  x64/arm64 与 Linux arm64 上运行。aarch64 的 `<name>` 回调改为按正确字节序
+  编码地址，Linux 按 `__clear_cache(begin, end)` 约定传参，汇编结果的 `.call`
+  转发参数。
+
 ## [9.5.8] - 2026-11-29
 
 - 新增 `smtp`：发信客户端。`smtp.open(host, port, opts)` 建立会话（EHLO、经

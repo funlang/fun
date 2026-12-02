@@ -261,7 +261,7 @@ Fun 的特殊之处在于，一段脚本在无需独立工具链的情况下能�
 | JIT        | `NewJit(...)`                     | 在 C（TCC）与汇编之间分发                        |
 | 机器码     | `Assembly(code, ...).Load()`      | 内联汇编、可执行内存分配                         |
 
-例如，`lib-tcc` 加载 `libtcc.dll`（Linux 为 `libtcc.so`，macOS x64 为 `libtcc.dylib`）并暴露 `tcc_new`、`tcc_compile_string`、`tcc_get_symbol` 等，从而你可以从字符串编译 C 源码并立即调用所得到的符号。`lib-asm` 分配可执行内存、写入机器码并调用之；`lib-jit` 则根据源码形态自动选择路径（`#!c` → TCC，否则走汇编）。
+例如，`lib-tcc` 加载 `libtcc.dll`（Linux 为 `libtcc.so`，macOS 为 `libtcc.dylib`，x64/arm64 均支持）并暴露 `tcc_new`、`tcc_compile_string`、`tcc_get_symbol` 等，从而你可以从字符串编译 C 源码并立即调用所得到的符号。`lib-asm` 分配可执行内存、写入机器码并调用之；`lib-jit` 则根据源码形态自动选择路径（`#!c` → TCC，否则走宿主汇编后端：x86_64/i386 用 `AssemblyPro`，aarch64 用 `AssemblyA64`）。
 
 一段脚本可以同时混合两者：`NewJit` 在运行时编译 C **和**内联汇编，并且两者都能通过 `@toCallback` 直接回调回 Fun 函数。完整示例见 [`test-jit-cb.fun`](fun/demos/benchmarks/test-jit-cb.fun)。`#!C` 路径可跨平台，汇编片段与架构相关。
 
@@ -436,7 +436,7 @@ macOS、Linux aarch64、龙芯与 riscv64 这几行在 Linux x86_64 上用引导
 - **系统 / IO**：`lib-file`、`lib-os`、`lib-host`、`lib-path`、`lib-stream`、`lib-input`、`lib-zlib`、`lib-sse-compress`、`env`、`cli`、`fs`、`io`、`process`、`logging`、`runtime`、`cron`、`lib-time`、`lib-cmdline`、`lib-proc`
 - **网络**：`lib-winsock`、`lib-netif`、`lib-icmp`、`lib-ajax`、`lib-jsonrpc`、`http-server`、`http-client`、`http-auth`、`http-bearer`、`http-cors`、`http-multipart`、`http-session`、`jwt`、`tls`、`smtp`
 - **数据库**：`lib-orm`、`lib-orm-pro`、`lib-orm-gen`、`lib-orm-rpc`、`lib-orm-cte`、`lib-ado`、`lib-ado-schema`
-- **原生 / 底层**：`lib-winapi`、`lib-winole`、`lib-registry`、`lib-cwinapi`、`lib-cstruct`、`lib-tcc`（C 编译）、`lib-jit`、`lib-asm`、`lib-asm-pro`、`lib-eval`
+- **原生 / 底层**：`lib-winapi`、`lib-winole`、`lib-registry`、`lib-cwinapi`、`lib-cstruct`、`lib-tcc`（C 编译）、`lib-jit`、`lib-asm`、`lib-asm-pro`、`lib-asm-a64`、`lib-eval`
 - **UI**：`lib-ui`、`lib-ui-base`、`lib-dialog`、`lib-trayicon`
 - **并发 / 异步**：`lib-async`、`lib-jsasync`、`lib-bind`、`lib-message`、`lib-worker`
 - **沙箱**：`lib-jsbox`

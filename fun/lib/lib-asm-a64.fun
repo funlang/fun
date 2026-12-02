@@ -414,6 +414,16 @@ fun _a64_hexchunks(hex)
   result = chunks;
 end fun;
 
+// _nameAddr returns int2hex64's little-endian byte text; AArch64 immediates
+// are big-endian, so reverse the byte pairs before chunking.
+fun _a64_namehex(text, names)
+  var h = _nameAddr(text, names);
+  result = '';
+  for i = 0 to (h.length() div 2) - 1 do
+    result = h.substr(i * 2, 2) & result;
+  end do;
+end fun;
+
 // `mov xD, sp` / `mov sp, xN` are ADD (immediate) with #0, not ORR; sp and
 // xzr both encode 31 but mean different things, so they cannot share `mov x,x`.
 fun _a64_mov_sp(words, a, b)
@@ -432,7 +442,7 @@ end fun;
 fun _a64_mov(words, rd, im, names)
   var w64 = rd.typ = 'x';
   if im.typ = 'name' then
-    _a64_movwide(words, rd.num, _a64_hexchunks(_nameAddr(im.text, names)), w64);
+    _a64_movwide(words, rd.num, _a64_hexchunks(_a64_namehex(im.text, names)), w64);
     return;
   end if;
   var txt = im.text;
@@ -618,24 +628,32 @@ end class;
 // ----------------------------------------------------------- icache flush
 // aarch64 does not keep I-cache and D-cache coherent: after writing code to
 // mmap'd memory it MUST be flushed or the cpu may execute stale bytes. Darwin
-// spells it sys_icache_invalidate (libSystem); on Linux glibc does not provide
-// __clear_cache on every ABI (it lives in libgcc on aarch64), so try the usual
-// spellings; refuse to JIT silently if none is found.
+// spells it sys_icache_invalidate(start, len); Linux/ELF __clear_cache(begin,
+// end) takes an end pointer, so wrap it to the same (start, len) contract.
+// A missing symbol raises only when executable code is loaded, not at import,
+// so #!C and other NewJit paths still work.
+fun _a64_no_flush(p, n)
+  raise 'lib-asm-a64: no cache-flush symbol; refusing to run unflushed code';
+end fun;
+
 if _a64_cpu = 'arch64' then
   var _clr = nil;
+  var _clrEnd = false;
   if _asm_macos then
     try _clr = 'libSystem.B.dylib'.getapi('sys_icache_invalidate', 'pp:v'); except _clr = nil; end try;
+  else
+    for lib in ['libc.so.6', 'libgcc_s.so.1'] do
+      if _clr = nil then
+        try _clr = lib.getapi('__clear_cache', 'pp:i'); except _clr = nil; end try;
+      end if;
+    end do;
+    _clrEnd = _clr <> nil;
   end if;
-  for lib in ['libc.so.6', 'libgcc_s.so.1'] do
-    if _clr = nil then
-      try _clr = lib.getapi('__clear_cache', 'pp:i'); except _clr = nil; end try;
-    end if;
-  end do;
   if _clr = nil then
-    try _clr = 'libc.so.6'.getapi('cacheflush', 'pp:i'); except _clr = nil; end try;
+    _asm_flush = _a64_no_flush;
+  elsif _clrEnd then
+    _asm_flush = (p, n) -> _clr(p, p + n);
+  else
+    _asm_flush = _clr;
   end if;
-  if _clr = nil then
-    raise 'lib-asm-a64: no cache-flush symbol; refusing to run unflushed code';
-  end if;
-  _asm_flush = _clr;
 end if;
