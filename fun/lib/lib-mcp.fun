@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 // lib-mcp: Model Context Protocol core — message model, initialize handshake,
-// protocol-version negotiation and the tool registry. Transport-free: stdio
-// and HTTP transports (lib-mcp-stdio / lib-mcp-http) feed decoded JSON-RPC
-// maps to McpServer.handle and write the response maps back.
+// protocol-version negotiation and the tool/resource/prompt registries.
+// Transport-free: stdio and HTTP transports (lib-mcp-stdio / lib-mcp-http)
+// feed decoded JSON-RPC maps to McpServer.handle and write the response maps
+// back.
 //
 //     use 'lib-mcp.fun';
 //
@@ -29,11 +30,52 @@ var McpParseError     = -32700;
 var McpInvalidRequest = -32600;
 var McpMethodNotFound = -32601;
 var McpInvalidParams  = -32602;
+var McpInternalError  = -32603;
 
 // empty JSON object; a {} literal is not allowed to sit inside new[...]
 // (it turns into a list there), so callers assign it after construction
 fun McpEmptyMap()
   result = '{}'.getJson(json: true);
+end fun;
+
+// URI template segments keep empty parts: 'a//b' is ['a', '', 'b']
+fun _mcpSegments(s)
+  var out = new [];
+  var cur = '';
+  var i = 0;
+  while i <= s.length() do
+    var ch = '';
+    if i < s.length() then ch = s.substr(i, 1); end if;
+    if i = s.length() or ch = '/' then
+      out.@add(cur);
+      cur = '';
+    else
+      cur &= ch;
+    end if;
+    i += 1;
+  end do;
+  result = out;
+end fun;
+
+// whole-segment {var} only; literal segments must match exactly
+fun _mcpUriVars(template, uri)
+  var ts = _mcpSegments(template);
+  var us = _mcpSegments(uri);
+  if ts.@count() <> us.@count() then result = nil; return; end if;
+  var vars = McpEmptyMap();
+  var i = 0;
+  while i < ts.@count() do
+    var t = ts[i];
+    var u = us[i];
+    if t.length() >= 3 and t.substr(0, 1) = '{' and t.substr(t.length() - 1, 1) = '}' then
+      if u = '' then result = nil; return; end if;
+      vars[t.substr(1, t.length() - 2)] = u;
+    elsif t <> u then
+      result = nil; return;
+    end if;
+    i += 1;
+  end do;
+  result = vars;
 end fun;
 
 fun McpRequest(id, method, params)
@@ -75,11 +117,41 @@ class McpServer()
   var info         = new [name: 'fun-server', version: '0.0.0'];
   var instructions = nil;
   var tools        = new [];
+  var resources    = new [];
+  var templates    = new [];
+  var prompts      = new [];
 
   fun addTool(name, description, inputSchema, handler)
     var t = new [name: name, description: description, inputSchema: inputSchema];
     t.handler = handler;
     tools.@add(t);
+    result = this;
+  end fun;
+
+  fun addResource(name, uri, description, mimeType, handler)
+    var x = new [name: name, uri: uri];
+    if description <> nil then x.description = description; end if;
+    if mimeType <> nil then x.mimeType = mimeType; end if;
+    x.handler = handler;
+    resources.@add(x);
+    result = this;
+  end fun;
+
+  fun addResourceTemplate(name, uriTemplate, description, mimeType, handler)
+    var x = new [name: name, uriTemplate: uriTemplate];
+    if description <> nil then x.description = description; end if;
+    if mimeType <> nil then x.mimeType = mimeType; end if;
+    x.handler = handler;
+    templates.@add(x);
+    result = this;
+  end fun;
+
+  fun addPrompt(name, description, arguments, handler)
+    var x = new [name: name];
+    if description <> nil then x.description = description; end if;
+    if arguments <> nil then x.arguments = arguments; end if;
+    x.handler = handler;
+    prompts.@add(x);
     result = this;
   end fun;
 
@@ -99,6 +171,121 @@ class McpServer()
       out.@add(new [name: t.name, description: t.description, inputSchema: t.inputSchema]);
     end do;
     result = new [tools: out];
+  end fun;
+
+  fun resourceList()
+    var out = new [];
+    for x in resources do
+      var r = new [uri: x.uri, name: x.name];
+      if x.description <> nil then r.description = x.description; end if;
+      if x.mimeType <> nil then r.mimeType = x.mimeType; end if;
+      out.@add(r);
+    end do;
+    result = new [resources: out];
+  end fun;
+
+  fun templateList()
+    var out = new [];
+    for x in templates do
+      var r = new [uriTemplate: x.uriTemplate, name: x.name];
+      if x.description <> nil then r.description = x.description; end if;
+      if x.mimeType <> nil then r.mimeType = x.mimeType; end if;
+      out.@add(r);
+    end do;
+    result = new [resourceTemplates: out];
+  end fun;
+
+  fun promptList()
+    var out = new [];
+    for x in prompts do
+      var r = new [name: x.name];
+      if x.description <> nil then r.description = x.description; end if;
+      if x.arguments <> nil then r.arguments = x.arguments; end if;
+      out.@add(r);
+    end do;
+    result = new [prompts: out];
+  end fun;
+
+  fun readResource(id, uri)
+    var x = nil;
+    var byTemplate = false;
+    for r in resources do
+      if r.uri = uri then x = r; end if;
+    end do;
+    var vars = nil;
+    if x = nil then
+      for t in templates do
+        if x = nil then
+          vars = _mcpUriVars(t.uriTemplate, uri);
+          if vars <> nil then x = t; byTemplate = true; end if;
+        end if;
+      end do;
+    end if;
+    if x = nil then
+      result = replyError(id, McpInvalidParams, 'Unknown resource: ' & uri);
+      return;
+    end if;
+    try
+      var hr = nil;
+      if byTemplate then hr = x.handler(vars); else hr = x.handler(uri); end if;
+      if hr = nil then hr = ''; end if;
+      if hr.type() = 8 then
+        var c = new [uri: uri, text: hr];
+        if x.mimeType <> nil then c.mimeType = x.mimeType; end if;
+        var out = new [];
+        out.@add(c);
+        var res = new [];
+        res.contents = out;
+        result = reply(id, res);
+      elsif hr.@has('contents') then
+        result = reply(id, hr);
+      else
+        result = replyError(id, McpInternalError, 'Resource handler returned no contents');
+      end if;
+    except
+      result = replyError(id, McpInternalError, _lastErrorText());
+    end try;
+  end fun;
+
+  fun getPrompt(id, name, args)
+    var x = nil;
+    for p in prompts do
+      if p.name = name then x = p; end if;
+    end do;
+    if x = nil then
+      result = replyError(id, McpInvalidParams, 'Unknown prompt: ' & name);
+      return;
+    end if;
+    if x.arguments <> nil then
+      for a in x.arguments do
+        if a.required = true and (args = nil or args[a.name] = nil) then
+          result = replyError(id, McpInvalidParams, 'Missing prompt argument: ' & a.name);
+          return;
+        end if;
+      end do;
+    end if;
+    if args = nil then args = McpEmptyMap(); end if;
+    try
+      var hr = x.handler(args);
+      if hr = nil then hr = ''; end if;
+      if hr.type() = 8 then
+        var content = new [type: 'text'];
+        content.text = hr;
+        var msg = new [role: 'user'];
+        msg.content = content;
+        var msgs = new [];
+        msgs.@add(msg);
+        var res = new [];
+        res.messages = msgs;
+        result = reply(id, res);
+      elsif hr.@has('messages') then
+        result = reply(id, hr);
+      else
+        result = replyError(id, McpInternalError, 'Prompt handler returned no messages');
+      end if;
+    except
+      result = replyError(id, McpInternalError, _lastErrorText());
+    end try;
   end fun;
 
   fun callTool(id, name, args)
@@ -137,9 +324,13 @@ class McpServer()
     elsif method = 'initialize' then
       var p = msg.params;
       if p = nil then p = McpEmptyMap(); end if;
+      var caps = new [];
+      caps.tools = new [listChanged: false];
+      caps.resources = new [subscribe: false, listChanged: false];
+      caps.prompts = new [listChanged: false];
       var r = new [
         protocolVersion: McpNegotiateVersion(p.protocolVersion),
-        capabilities: new [tools: new [listChanged: false]],
+        capabilities: caps,
         serverInfo: info
       ];
       if instructions <> nil then r.instructions = instructions; end if;
@@ -155,9 +346,19 @@ class McpServer()
       if args = nil then args = McpEmptyMap(); end if;
       result = callTool(id, p.name or '', args);
     elsif method = 'resources/list' then
-      result = reply(id, new [resources: []]);
+      result = reply(id, resourceList());
+    elsif method = 'resources/templates/list' then
+      result = reply(id, templateList());
+    elsif method = 'resources/read' then
+      var p = msg.params;
+      if p = nil then p = McpEmptyMap(); end if;
+      result = readResource(id, p.uri or '');
     elsif method = 'prompts/list' then
-      result = reply(id, new [prompts: []]);
+      result = reply(id, promptList());
+    elsif method = 'prompts/get' then
+      var p = msg.params;
+      if p = nil then p = McpEmptyMap(); end if;
+      result = getPrompt(id, p.name or '', p.arguments);
     else
       result = replyError(id, McpMethodNotFound, 'Method not found: ' & method);
     end if;

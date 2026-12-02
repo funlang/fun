@@ -322,24 +322,46 @@ McpStdioServer(s).run();                 // serve on stdin/stdout
   -32602.
 - initialize negotiates the protocol version per spec: `McpVersions` lists the
   supported versions, newest first; a requested version from the list is
-  echoed, anything else gets the newest one.
+  echoed, anything else gets the newest one. Capabilities always advertise
+  tools, resources (`subscribe: false, listChanged: false`) and prompts.
+- `addResource(name, uri, description, mimeType, handler)` registers a static
+  resource; `addResourceTemplate(name, uriTemplate, description, mimeType,
+  handler)` registers a URI template with whole-segment `{var}` captures.
+  `resources/read` tries the static table first, then templates in
+  registration order; handlers receive the URI string (static) or the
+  captured variable map (template) and return text or a `contents` map.
+- `addPrompt(name, description, arguments, handler)` registers a prompt;
+  `prompts/get` enforces `required` arguments, then passes the argument map
+  to the handler, wrapping a string as one user text message (a `messages`
+  map is returned as-is).
+- Unknown resources/prompts and missing required prompt arguments answer
+  -32602; a raising resource/prompt handler answers -32603 (unlike tools,
+  which surface a business error as an `isError` result).
 - The stdio transport is newline-delimited JSON-RPC (one UTF-8 message per
   line): stdout carries protocol messages only, diagnostics go to stderr;
   empty lines are skipped, a bad JSON line answers -32700 and the loop
   continues, EOF exits cleanly.
 - `McpStdioClient` drives a server child process in batch mode:
-  `initialize`/`listTools`/`callTool` queue requests and `run()` sends them
-  all in one process, matching responses by id (Fun has no interactive
-  subprocess stdio yet). Timeouts, non-zero exits, missing responses and bad
-  response lines raise; tool-level errors surface as `isError` results in
-  `calls`.
+  `initialize`/`listTools`/`callTool`/`listResources`/`readResource`/
+  `listPrompts`/`getPrompt` queue requests and `run()` sends them all in one
+  process, matching responses by id (Fun has no interactive subprocess stdio
+  yet). Results land in `protocolVersion`/`serverInfo`/`tools`/`calls`,
+  `resources`, flattened `contents`, `prompts`, and flattened `messages`
+  (plus `description` for a prompt). Timeouts, non-zero exits, missing
+  responses and bad response lines raise; tool-level errors surface as
+  `isError` results in `calls`.
 - The HTTP transport (`lib-mcp-http`) implements a Streamable HTTP v1 subset:
-  `POST /mcp` answers one request per POST; the initialize response carries
-  `Mcp-Session-Id` and later requests must echo it (400 when missing, 404 for
-  unknown sessions); notifications answer 202; GET answers 405 (no
-  server-initiated SSE stream yet).
-- `resources`/`prompts` stay empty lists; OAuth, sampling/roots and similar
-  capabilities are not supported yet.
+  `POST /mcp` answers one request per POST. When `Accept` contains
+  `text/event-stream` the response is a single-message SSE stream
+  (`event: message`, `data: <response>`, `Connection: close`, no
+  `Content-Length`); otherwise it is `application/json`. The initialize
+  response carries `Mcp-Session-Id` and later requests must echo it (400 when
+  missing, 404 for unknown sessions); notifications answer 202 and HTTP-level
+  errors stay JSON/text. A present `Origin` must match `Host` (403 otherwise);
+  no `Origin` is allowed for curl/SDK clients. GET answers 405 (no
+  server-initiated stream).
+- `resources/subscribe`, server-initiated SSE, pagination (`nextCursor`),
+  OAuth, sampling/roots and similar capabilities are not supported yet.
 
 ## Environment variables
 

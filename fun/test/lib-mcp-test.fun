@@ -77,6 +77,78 @@ r = s.handle(new [jsonrpc: '2.0', id: 11, method: 'resources/list']);
 r = s.handle(new [jsonrpc: '2.0', id: 12, method: 'prompts/list']);
 ?. r.result.prompts.@count() = 0;
 
+// ---- resources / prompts
+fun resIndex(uri)
+  result = 'index ' & uri;
+end fun;
+
+fun resConcept(a)
+  result = 'concept ' & a.id;
+end fun;
+
+fun resFail(uri)
+  raise 'res boom';
+end fun;
+
+fun promptTask(a)
+  result = 'task ' & (a.task or '');
+end fun;
+
+var pargs = new [];
+pargs.@add(new [name: 'task', description: 'task', required: true]);
+s.addResource('index', 'echo://index', 'index', 'application/json', resIndex);
+s.addResource('bad', 'echo://bad', nil, nil, resFail);
+s.addResourceTemplate('concept', 'echo://concepts/{id}', 'concept', 'application/json', resConcept);
+s.addPrompt('task', 'prompt', pargs, promptTask);
+
+r = s.handle(new [jsonrpc: '2.0', id: 20, method: 'initialize']);
+?. r.result.capabilities.resources.subscribe = false;
+?. r.result.capabilities.resources.listChanged = false;
+?. r.result.capabilities.prompts.listChanged = false;
+
+r = s.handle(new [jsonrpc: '2.0', id: 21, method: 'resources/list']);
+?. r.result.resources.@count() = 2;
+?. r.result.resources[0].uri = 'echo://index';
+?. r.result.resources[0].mimeType = 'application/json';
+
+r = s.handle(new [jsonrpc: '2.0', id: 22, method: 'resources/templates/list']);
+?. r.result.resourceTemplates.@count() = 1;
+?. r.result.resourceTemplates[0].uriTemplate = 'echo://concepts/{id}';
+
+r = s.handle(new [jsonrpc: '2.0', id: 23, method: 'resources/read', params: new [uri: 'echo://index']]);
+?. r.result.contents[0].uri = 'echo://index';
+?. r.result.contents[0].mimeType = 'application/json';
+?. r.result.contents[0].text = 'index echo://index';
+
+r = s.handle(new [jsonrpc: '2.0', id: 24, method: 'resources/read', params: new [uri: 'echo://concepts/syntax.json']]);
+?. r.result.contents[0].uri = 'echo://concepts/syntax.json';
+?. r.result.contents[0].text = 'concept syntax.json';
+
+r = s.handle(new [jsonrpc: '2.0', id: 25, method: 'resources/read', params: new [uri: 'echo://nope']]);
+?. r.error.code = -32602;
+
+r = s.handle(new [jsonrpc: '2.0', id: 26, method: 'resources/read', params: new [uri: 'echo://bad']]);
+?. r.error.code = -32603;
+
+r = s.handle(new [jsonrpc: '2.0', id: 27, method: 'prompts/list']);
+?. r.result.prompts.@count() = 1;
+?. r.result.prompts[0].name = 'task';
+?. r.result.prompts[0].arguments[0].required = true;
+
+r = s.handle(new [jsonrpc: '2.0', id: 28, method: 'prompts/get', params: new [name: 'task', arguments: new [task: 'x']]]);
+?. r.result.messages[0].role = 'user';
+?. r.result.messages[0].content.type = 'text';
+?. r.result.messages[0].content.text = 'task x';
+
+r = s.handle(new [jsonrpc: '2.0', id: 29, method: 'prompts/get', params: new [name: 'task']]);
+?. r.error.code = -32602;
+
+r = s.handle(new [jsonrpc: '2.0', id: 30, method: 'prompts/get', params: new [name: 'nope']]);
+?. r.error.code = -32602;
+
+r = s.handle(new [jsonrpc: '2.0', id: 31, method: 'resources/subscribe', params: new [uri: 'echo://index']]);
+?. r.error.code = -32601;
+
 // ---- stdio transport over child processes
 var serverPath = 'fun/test/mcp-echo-server.fun';
 
@@ -85,6 +157,11 @@ c.initialize('t', '1');
 c.listTools();
 c.callTool('greet', new [who: 'mcp']);
 c.callTool('fail', new [x: 1]);
+c.listResources();
+c.readResource('echo://index');
+c.readResource('echo://concepts/syntax.json');
+c.listPrompts();
+c.getPrompt('echo-task', new [task: 'x']);
 var cr = c.run();
 ?. cr.protocolVersion = '2025-06-18';
 ?. cr.serverInfo.name = 'echo';
@@ -92,6 +169,26 @@ var cr = c.run();
 ?. cr.calls[0].content[0].text = 'hi mcp';
 ?. cr.calls[1].isError = true;
 ?. cr.calls[1].content[0].text = 'boom';
+?. cr.resources.@count() = 1;
+?. cr.resources[0].uri = 'echo://index';
+?. cr.contents.@count() = 2;
+?. cr.contents[0].text = 'echo index';
+?. cr.contents[1].uri = 'echo://concepts/syntax.json';
+?. cr.contents[1].text = 'echo syntax.json';
+?. cr.prompts.@count() = 1;
+?. cr.prompts[0].name = 'echo-task';
+?. cr.messages.@count() = 1;
+?. cr.messages[0].content.text = 'task: x';
+
+var missing = false;
+try
+  var c3 = McpStdioClient(0.arg(), [serverPath], [timeout: 20000]);
+  c3.readResource('echo://nope');
+  c3.run();
+except
+  missing = true;
+end try;
+?. missing;
 
 var ping = '{"jsonrpc":"2.0","id":9,"method":"ping"}';
 var rr = process.run(0.arg(), [serverPath], [timeout: 20000, stdin: 'not json' & nl & ping & nl]);
@@ -114,21 +211,28 @@ end try;
 class _FakeReq(body, sid)
   var body = body;
   var sid = sid;
+  var heads = new [];
   fun header(k)
-    if k.lower() = 'mcp-session-id' then result = this.sid; else result = nil; end if;
+    var n = k.lower();
+    if n = 'mcp-session-id' then result = this.sid; else result = this.heads[n]; end if;
   end fun;
 end class;
 
 class _FakeRes()
   var code = 0;
   var headers = new [];
+  var hdrs = new [];
   var bodyText = '';
+  var sent = false;
+  var server = nil;
+  var sock = nil;
   fun status(c)
     code = c;
     result = this;
   end fun;
   fun header(k, v)
     headers.@add(k & ': ' & v);
+    hdrs[k] = v;
     result = this;
   end fun;
   fun text(s)
@@ -140,6 +244,25 @@ class _FakeRes()
     if code <= 0 then code = 200; end if;
     bodyText = v.@toJson(json: true);
     result = this;
+  end fun;
+end class;
+
+class _FakeHttp()
+  var raw = '';
+  var closed = false;
+  fun HttpCode(c)
+    result = 'HTTP/1.1 200 OK' & 13.toChar() & 10.toChar();
+  end fun;
+  fun HttpHeaders(h)
+    var s = '';
+    for k: v in h do s &= k & ': ' & v & 13.toChar() & 10.toChar(); end do;
+    result = s;
+  end fun;
+  fun Send(s, sock)
+    raw &= s;
+  end fun;
+  fun close(sock)
+    closed = true;
   end fun;
 end class;
 
@@ -182,3 +305,77 @@ _mcpPost(_FakeReq('{"jsonrpc":"2.0","id":6,"method":"tools/list"}', 'bogus'), h7
 var h8 = _FakeRes();
 _mcpPost(_FakeReq('garbage', hsid), h8);
 ?. h8.code = 400;
+
+// ---- HTTP SSE / Origin through fake req/res
+var q1 = _FakeReq('{"jsonrpc":"2.0","id":20,"method":"initialize","params":{"protocolVersion":"2025-06-18","clientInfo":{"name":"t","version":"0"}}}', nil);
+q1.heads['accept'] = 'application/json, text/event-stream';
+q1.heads['host'] = 't';
+q1.heads['origin'] = 'http://t';
+var s1 = _FakeRes();
+s1.server = _FakeHttp();
+s1.sock = 21;
+_mcpPost(q1, s1);
+?. s1.code = 200;
+?. s1.sent;
+?. s1.server.closed;
+?. s1.server.raw.subpos('Content-Type: text/event-stream') >= 0;
+?. s1.server.raw.subpos('Mcp-Session-Id: ') >= 0;
+?. s1.server.raw.subpos('event: message') >= 0;
+?. s1.server.raw.subpos('data: {"jsonrpc":"2.0","id":20') >= 0;
+?. s1.server.raw.subpos('Content-Length') < 0;
+var sid2 = s1.hdrs['Mcp-Session-Id'];
+
+var q2 = _FakeReq('{"jsonrpc":"2.0","id":21,"method":"tools/list"}', sid2);
+q2.heads['accept'] = 'application/json';
+q2.heads['host'] = 't';
+var s2 = _FakeRes();
+_mcpPost(q2, s2);
+?. s2.code = 200;
+?. s2.sent = false;
+?. s2.bodyText.subpos('greet') >= 0;
+
+var q3 = _FakeReq('{"jsonrpc":"2.0","id":22,"method":"tools/list"}', sid2);
+q3.heads['accept'] = 'text/event-stream';
+q3.heads['host'] = 't';
+var s3 = _FakeRes();
+s3.server = _FakeHttp();
+s3.sock = 22;
+_mcpPost(q3, s3);
+?. s3.sent;
+?. s3.server.closed;
+?. s3.server.raw.subpos('event: message') >= 0;
+?. s3.server.raw.subpos('greet') >= 0;
+
+var q4 = _FakeReq('{"jsonrpc":"2.0","id":23,"method":"tools/list"}', sid2);
+q4.heads['host'] = 't';
+q4.heads['origin'] = 'http://evil';
+var s4 = _FakeRes();
+s4.server = _FakeHttp();
+s4.sock = 23;
+_mcpPost(q4, s4);
+?. s4.code = 403;
+?. s4.sent = false;
+?. s4.bodyText.subpos('invalid origin') >= 0;
+?. s4.server.raw = '';
+
+var q5 = _FakeReq('{"jsonrpc":"2.0","method":"notifications/initialized"}', sid2);
+q5.heads['accept'] = 'text/event-stream';
+q5.heads['host'] = 't';
+var s5 = _FakeRes();
+_mcpPost(q5, s5);
+?. s5.code = 202;
+?. s5.sent = false;
+
+var g1 = _FakeReq('', nil);
+g1.heads['host'] = 't';
+g1.heads['origin'] = 'http://t';
+var gr1 = _FakeRes();
+_mcpGet(g1, gr1);
+?. gr1.code = 405;
+
+var g2 = _FakeReq('', nil);
+g2.heads['host'] = 't';
+g2.heads['origin'] = 'http://evil';
+var gr2 = _FakeRes();
+_mcpGet(g2, gr2);
+?. gr2.code = 403;

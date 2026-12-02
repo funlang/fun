@@ -88,7 +88,7 @@ file for crawlers; `dist/llms-full.txt` is the full text.
 
 `dist/AGENTS.md` contains a ready-to-paste instruction block and a task pack.
 
-## MCP tools
+## MCP tools, resources and prompts
 
 The server is built on `fun/lib/lib-mcp` and speaks newline-delimited
 JSON-RPC 2.0, negotiating MCP protocol versions 2024-11-05 through 2025-06-18.
@@ -102,6 +102,15 @@ It exposes:
 | `fun_run` | `code`, `stdin`, `timeoutMs` | exit code, stdout, stderr |
 | `fun_check` | `code` | parses code without running top-level statements |
 | `stdlib_search` | `query`, `limit` | modules and exported signatures |
+
+| Resource | Returns |
+| -------- | ------- |
+| `ontology://index` | all concepts as `id/name/level/summary` JSON |
+| `ontology://concepts/{id}` | one full concept as JSON (e.g. `syntax.json`) |
+
+| Prompt | Arguments | Returns |
+| ------ | --------- | ------- |
+| `fun-task` | `task` | task-specific context pack as a user message |
 
 Register it with an MCP client as `fun ontology/tools/mcp-server.fun`.
 
