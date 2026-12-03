@@ -70,6 +70,18 @@ publishes. A scheduled run is capped at one nightly per calendar day, and the
 extra entries are no-ops once that nightly exists. Manual dispatch is not
 time-gated.
 
+GitHub can queue scheduled runs for many hours rather than minutes: on
+2026-12-02 all eight entries were delivered between 22:05 and 02:27 Beijing
+time, so the previous night's prerelease landed almost a day late. When
+punctuality matters, a maintainer host can run
+`src/prj/fun/release/trigger-nightly.sh` from cron at 04:37, 06:37 and 08:37
+Asia/Shanghai. It dispatches the same nightly through the API (which starts
+immediately), skips a night that is already published, skips while another
+release run is active, and exits quietly when no token is configured. The
+scheduled entries remain the fallback. The script reads a GitHub token with
+the `workflow` scope from `GITHUB_TOKEN`/`GH_TOKEN` or
+`~/.config/funlang/nightly-token`.
+
 - A nightly is published only when code changed (`src/`, `fun/lib`,
   `fun/test`, `fun/demos`, `fun/demo`) since the previous nightly. Docs and
   CI-only changes do not produce one, and a day with no commits produces

@@ -66,6 +66,14 @@ git push origin vX.Y.Z
 直接退出，第一个在 04:37 或之后启动的运行负责发布。定时运行每个自然日最多
 发布一个 nightly，之后的入口都是空操作。手动触发不受时间窗口限制。
 
+GitHub 的定时任务有时不是晚几分钟，而是被排队几个小时：2026-12-02 当天八个
+入口全部在 22:05 到 02:27（北京时间）之间才被投递，于是前一晚的预发布几乎晚
+了一天才出现。需要准点时，可以由维护者主机在 04:37、06:37、08:37 用 cron 运行
+`src/prj/fun/release/trigger-nightly.sh`。它通过 API 触发同一个 nightly（API 触发
+立即开始），若当晚已发布、或已有 release 运行在进行中则跳过，未配置 token 时
+静默退出。工作流自带的 schedule 入口保留作为兜底。脚本从 `GITHUB_TOKEN`、
+`GH_TOKEN` 或 `~/.config/funlang/nightly-token` 读取带 `workflow` 权限的 token。
+
 - 只有自上一个 nightly 以来 `src/`、`fun/lib`、`fun/test`、`fun/demos`、
   `fun/demo` 发生代码变更时才发布。纯文档/CI 改动不发；当天没有任何提交也
   不发。
