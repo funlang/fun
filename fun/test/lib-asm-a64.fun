@@ -8,8 +8,9 @@
 // FFI/mmaps that lib-asm itself needs.
 //
 // AArch64 byte encodings here were cross-checked against the keystone/gas
-// assembler for the same instructions (see fun/test/tools/asm-a64-diff.sh for
-// the gcc-aarch64-linux-gnu-as + objdump route when that toolchain exists).
+// assembler for the same instructions (fun/test/tools/asm-a64-diff.sh re-runs
+// the differential with Apple as/otool on macOS or a gcc-aarch64-linux-gnu
+// toolchain on Linux).
 use 'fun/lib/lib-asm-a64.fun';
 
 var cpu = 'host'.arg().getJson(fd: true).cpu;

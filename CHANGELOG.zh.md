@@ -20,6 +20,13 @@
   编码地址，Linux 按 `__clear_cache(begin, end)` 约定传参，汇编结果的 `.call`
   转发参数。
 
+- aarch64 编码器新增本机差分校验：`fun/test/tools/asm-a64-diff.sh` 在 macOS
+  上优先使用 Apple `as`/`otool`，Linux 保留 GNU 交叉工具链（默认工具名修正为
+  `aarch64-linux-gnu-*`），比较整段指令序列，并把编码器的内存序字节与汇编器
+  的字序统一后再比对。只允许 3 条已记录的多指令 `mov` 伪指令被汇编器拒收；
+  期望外拒收、空输出、全拒收都会失败。现有用例在 Apple as 与 GNU binutils
+  2.42 下结果一致。
+
 ## [9.5.8] - 2026-11-29
 
 - 新增 `smtp`：发信客户端。`smtp.open(host, port, opts)` 建立会话（EHLO、经

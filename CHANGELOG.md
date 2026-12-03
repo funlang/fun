@@ -23,6 +23,16 @@ This project records notable changes in the style of [Keep a Changelog](https://
   Linux uses the `__clear_cache(begin, end)` convention, and assembly results
   forward `.call` arguments.
 
+- The aarch64 encoder has a native differential check:
+  `fun/test/tools/asm-a64-diff.sh` now prefers Apple `as`/`otool` on macOS,
+  keeps the GNU cross-toolchain path on Linux (the default names are fixed to
+  `aarch64-linux-gnu-*`), and compares the whole instruction sequence after
+  normalizing the encoder's memory-order bytes against the assembler's word
+  order. Only the three documented multi-instruction `mov` pseudos may be
+  assembler-rejected; unexpected rejections, empty output, and all-rejected
+  runs fail. The current case file matches both Apple as and GNU binutils
+  2.42.
+
 ## [9.5.8] - 2026-11-29
 
 - `smtp` adds a mail-sending client: `smtp.open(host, port, opts)` builds a
