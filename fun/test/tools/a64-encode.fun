@@ -4,7 +4,8 @@
 //   src/prj/fun/funcmd fun/test/tools/a64-encode.fun <lines-file>
 //
 // Prints "<instruction><TAB><hex>" per non-empty, non-comment line. Used by
-// fun/test/tools/asm-a64-diff.sh to compare against the GNU cross assembler.
+// fun/test/tools/asm-a64-diff.sh to compare against the reference assembler
+// (Apple as/otool on macOS, GNU cross as/objdump on Linux).
 // Runs on any host: only the pure Compile path is used, never Load().
 use 'fun/lib/lib-asm-a64.fun';
 
