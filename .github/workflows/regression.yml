@@ -512,6 +512,9 @@ jobs:
             echo '::error title=ontology dist stale::run fun ontology/tools/build.fun and commit ontology/dist'
             exit 1
           fi
+      - name: Docs examples run
+        if: matrix.name == 'linux-x64-modern'
+        run: sh src/prj/fun/check-doc-examples.sh fun/funcmd
       - name: Regression
         env:
           FUNREG_PLATFORM: ${{ matrix.platform }}

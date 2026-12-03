@@ -87,7 +87,7 @@ Test files are named `*_test.fun`; their location is free (`tests/` is the
 recommended layout). Other `.fun` files are ordinary modules, so tests can
 share helpers. A test file imports `test.fun` and registers blocks:
 
-```fun
+```fun no-run
 use 'test.fun';
 use '../src/lib.fun';
 

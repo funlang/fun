@@ -40,7 +40,7 @@ MCP server with search, context, check and run. Design notes:
 **Paste a C prototype and call it.** On Windows, `CWin32API` parses the
 declaration, builds the FFI signature, and exposes named arguments:
 
-```fun
+```fun no-run
 use 'lib-cwinapi.fun';
 
 var msgBox = CWin32API('user32.dll',
@@ -316,7 +316,7 @@ a compact signature when you want full control.
 On Windows, `CWin32API` takes the declaration as it appears in the C header and
 exposes named arguments:
 
-```fun
+```fun no-run
 use 'lib-cwinapi.fun';
 
 var msgBox = CWin32API('user32.dll',
@@ -334,7 +334,7 @@ for the supported types and limits.
 For everything else, Fun exposes native functions through a compact
 **signature-string** convention. Examples drawn from the standard library:
 
-```fun
+```fun no-run
 'kernel32'.getapi('VirtualAlloc', 'iiii:i');  // 4 int args -> int
 'tcc'.getapi('tcc_new', 'v:i');               // void arg -> int
 ```

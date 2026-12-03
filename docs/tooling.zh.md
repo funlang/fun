@@ -78,7 +78,7 @@ myapp/
 测试文件名以 `_test.fun` 结尾，位置不限（推荐放在 `tests/`）。其他 `.fun`
 是普通模块，测试之间可以复用 helper。测试文件导入 `test.fun` 并注册用例：
 
-```fun
+```fun no-run
 use 'test.fun';
 use '../src/lib.fun';
 

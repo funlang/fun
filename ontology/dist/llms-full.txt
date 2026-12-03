@@ -12,10 +12,12 @@ Transfer: js `console.log('Hello')`; py `print('Hello')`; c `puts("Hello");`;
 
 ```fun
 ?. 'Hello, Fun!';
+
 ```
 Expected output:
 ```text
 Hello, Fun!
+
 ```
 
 ### Statements and semicolons (`syntax.statement`)
@@ -29,30 +31,36 @@ var a = 1;
 var b = a
   + 2;
 ?. b;
+
 ```
 Expected output:
 ```text
 3
+
 ```
 ```fun
 if true then
   ?. 'ok';
 end if
 ?. 'done';
+
 ```
 Expected output:
 ```text
 ok
 done
+
 ```
 ```fun
 var z = 0;
 if true { z = 1 }
 ?. z;
+
 ```
 Expected output:
 ```text
 1
+
 ```
 
 ### Comments (`syntax.comment`)
@@ -67,10 +75,12 @@ Transfer: js `// comment`; py `# comment`;
 #* a block
    comment #
 ?. 1;
+
 ```
 Expected output:
 ```text
 1
+
 ```
 
 ### Variables (`syntax.var`)
@@ -84,11 +94,13 @@ var x = 1;
 var y;
 ?. x;
 ?. y = nil;
+
 ```
 Expected output:
 ```text
 1
 True
+
 ```
 
 ### Assignment and equality (`syntax.assignment`)
@@ -103,12 +115,14 @@ x = x + 2;
 ?. x;
 ?. x = 3;
 ?. x <> 4;
+
 ```
 Expected output:
 ```text
 3
 True
 True
+
 ```
 
 ### Print and output (`syntax.print`)
@@ -121,19 +135,23 @@ Transfer: js `console.log(value)`; py `print(value)`; c `printf("%v\n", value);`
 ?, 'a';
 ?: 'b';
 ?. 'c';
+
 ```
 Expected output:
 ```text
 a b	c
+
 ```
 ```fun
 ? 'A';
 ? 'B';
 ?. '';
+
 ```
 Expected output:
 ```text
 AB
+
 ```
 
 ### Named functions (`syntax.function`)
@@ -147,18 +165,22 @@ fun add(a, b)
   result = a + b;
 end fun;
 ?. add(2, 3);
+
 ```
 Expected output:
 ```text
 5
+
 ```
 ```fun
 var add(a, b) = a + b;
 ?. add(2, 3);
+
 ```
 Expected output:
 ```text
 5
+
 ```
 
 ### Lambdas (`syntax.lambda`)
@@ -173,22 +195,26 @@ var f = a -> a * 2;
 ?. f(3);
 var nums = [1, 2, 3];
 ?. (nums | map(a -> a + 1)).@toJson();
+
 ```
 Expected output:
 ```text
 6
 [2,3,4]
+
 ```
 ```fun
 var g = fun (a, b) { return a * b; };
 ?. g(2, 3);
 var h = { return 9; };
 ?. h();
+
 ```
 Expected output:
 ```text
 6
 9
+
 ```
 
 ### Conditionals (`syntax.if`)
@@ -206,18 +232,22 @@ elsif n = 2 then
 else
   ?. 'other';
 end if;
+
 ```
 Expected output:
 ```text
 two
+
 ```
 ```fun
 var n = 2;
 if n = 2 { ?. 'two'; }
+
 ```
 Expected output:
 ```text
 two
+
 ```
 
 ### Case (`syntax.case`)
@@ -233,10 +263,12 @@ case x is
   when 2 do ?. 'two';
   else ?. 'other';
 end case;
+
 ```
 Expected output:
 ```text
 two
+
 ```
 
 ### Loops (`syntax.loop`)
@@ -257,23 +289,27 @@ loop
   exit when m >= 2;
 end loop;
 ?. m;
+
 ```
 Expected output:
 ```text
 6
 2
+
 ```
 ```fun
 var i = 0;
 while i < 2 { i += 1; }
 ?. i;
 for j = 1 to 2 { ?. j; }
+
 ```
 Expected output:
 ```text
 2
 1
 2
+
 ```
 ```fun
 var i = 0;
@@ -284,12 +320,14 @@ end loop;
 for j = 1 to 2 loop
   ?. j;
 end loop;
+
 ```
 Expected output:
 ```text
 2
 1
 2
+
 ```
 
 ### Brace blocks (`syntax.brace-block`)
@@ -301,27 +339,33 @@ Transfer: js `if (c) { }`; py `if c: ...`;
 ```fun
 var n = 2;
 if n = 2 { ?. 'if'; }
+
 ```
 Expected output:
 ```text
 if
+
 ```
 ```fun
 var i = 0;
 while i < 2 { i += 1; }
 ?. i;
+
 ```
 Expected output:
 ```text
 2
+
 ```
 ```fun
 for j = 1 to 2 { ?. j; }
+
 ```
 Expected output:
 ```text
 1
 2
+
 ```
 
 ### for-in forms (`syntax.for-in`)
@@ -336,6 +380,7 @@ for v in xs do ?. v; end do;
 for v, i in xs do ?. v & i; end do;
 var m = new [a: 1, b: 2];
 for k: v, i in m do ?. k & v & i; end do;
+
 ```
 Expected output:
 ```text
@@ -345,14 +390,17 @@ a0
 b1
 a10
 b21
+
 ```
 ```fun
 for j = 1 to 3 step 2 do ?. j; end do;
+
 ```
 Expected output:
 ```text
 1
 3
+
 ```
 
 ### exit and next (`syntax.loop-control`)
@@ -369,10 +417,12 @@ loop
   exit when n >= 3;
 end loop;
 ?. n;
+
 ```
 Expected output:
 ```text
 3
+
 ```
 
 ### Operators (`syntax.operators`)
@@ -391,6 +441,7 @@ Transfer: js `** % & | ^ << >>`; py `** // % & | ^ << >>`;
 ?. (6 bit xor 3);
 ?. (1 << 3);
 ?. (8 >> 2);
+
 ```
 Expected output:
 ```text
@@ -403,6 +454,7 @@ True
 5
 8
 2
+
 ```
 
 ### Errors (`syntax.try`)
@@ -417,10 +469,12 @@ try
 except
   ?. 'caught';
 end try;
+
 ```
 Expected output:
 ```text
 caught
+
 ```
 ```fun
 try
@@ -428,11 +482,13 @@ try
 finally
   ?. 'cleanup';
 end try;
+
 ```
 Expected output:
 ```text
 body
 cleanup
+
 ```
 
 ### Classes (`syntax.class`)
@@ -450,11 +506,13 @@ end class;
 var p = Point(2, 3);
 ?. p.sum();
 ?. p.x;
+
 ```
 Expected output:
 ```text
 5
 2
+
 ```
 ```fun
 class Animal(name)
@@ -466,10 +524,12 @@ class Dog = Animal()
 end class;
 var d = Dog('Rex');
 ?. d.speak();
+
 ```
 Expected output:
 ```text
 Rex makes a sound woof
+
 ```
 
 ### Modules (`syntax.use`)
@@ -482,18 +542,22 @@ Transfer: js `import x from './x.js'`; py `import x`; c `#include "x.h"`;
 use 'lib-set.fun';
 var xs = [1, 2, 3];
 ?. (xs | map(a -> a * 2)).@toJson();
+
 ```
 Expected output:
 ```text
 [2,4,6]
+
 ```
 ```fun
 use 'lib-set.fun' as s;
 ?. s.filter([1, 2, 3], a -> a > 1).@toJson();
+
 ```
 Expected output:
 ```text
 [2,3]
+
 ```
 
 ### Lists and maps (`syntax.collection`)
@@ -510,6 +574,7 @@ var m = new [name: 'Ada'];
 ?. m['name'];
 xs.@add(4);
 ?. xs.@toJson();
+
 ```
 Expected output:
 ```text
@@ -517,6 +582,7 @@ Expected output:
 Ada
 Ada
 [1,2,3,4]
+
 ```
 
 ### Member access (`syntax.member`)
@@ -532,6 +598,7 @@ var m = new [name: 'Ada'];
 ?. m.missing = nil;
 var none = nil;
 ?. none?.name? = nil;
+
 ```
 Expected output:
 ```text
@@ -539,16 +606,19 @@ Ada
 Ada
 True
 True
+
 ```
 ```fun
 var m = new ['1': 'one'];
 ?. m['1'] = nil;
 ?. m.['1'];
+
 ```
 Expected output:
 ```text
 True
 one
+
 ```
 
 ### Built-in methods (`syntax.method`)
@@ -561,11 +631,13 @@ Transfer: js `value.toString()`; py `len(value)`;
 var xs = [1, 2, 3];
 ?. xs.@count();
 ?. xs.@toJson();
+
 ```
 Expected output:
 ```text
 3
 [1,2,3]
+
 ```
 
 ### By-reference arguments (`syntax.ref-arg`)
@@ -581,10 +653,12 @@ end fun;
 var n = 1;
 bump(var n);
 ?. n;
+
 ```
 Expected output:
 ```text
 2
+
 ```
 
 ### Time literals (`syntax.time`)
@@ -597,11 +671,13 @@ Transfer: js `new Date('2026-11-24')`; py `datetime.date(2026, 11, 24)`;
 var d = @'2026-11-24 12:34:56';
 ?. d.type();
 ?. d.format('yyyy-MM-dd');
+
 ```
 Expected output:
 ```text
 7
 2026-11-24
+
 ```
 
 ### Pipe (`syntax.pipe`)
@@ -615,10 +691,12 @@ use 'lib-set.fun';
 var xs = [1, 2, 3, 4];
 var ys = xs | map(a -> a * 10);
 ?. ys.@toJson();
+
 ```
 Expected output:
 ```text
 [10,20,30,40]
+
 ```
 
 ### Strings (`syntax.string`)
@@ -634,6 +712,7 @@ var b = 'hello';
 ?. 'say $b'.eval();
 var c = 'one' & 10.toChar() & 'two';
 ?. c;
+
 ```
 Expected output:
 ```text
@@ -641,6 +720,7 @@ Expected output:
 say hello
 one
 two
+
 ```
 
 ### Regular expressions (`syntax.regex`)
@@ -654,12 +734,14 @@ var s = 'a1b22';
 ?. s.match(/\d+/g).@toJson();
 ?. s.replace(/\d+/g, (m) -> '[' & m.@(0) & ']');
 ?. (s =~ /^a/) <> nil;
+
 ```
 Expected output:
 ```text
 ["1","22"]
 a[1]b[22]
 True
+
 ```
 
 ### JSON (`syntax.json`)
@@ -673,12 +755,14 @@ var m = '{"a": 1, "b": [2, 3]}'.getJson(json: true);
 ?. m.a;
 ?. m.b[1];
 ?. m.@toJson(json: true);
+
 ```
 Expected output:
 ```text
 1
 3
 {"a":1,"b":[2,3]}
+
 ```
 
 ### FD data (`syntax.fd`)
@@ -692,14 +776,16 @@ var s = 'name Ada' & 10.toChar() & 'tags' & 10.toChar() & '  - math' & 10.toChar
 var m = s.getJson(fd: true);
 ?. m.name;
 ?. m.tags.@count();
+
 ```
 Expected output:
 ```text
 Ada
 2
+
 ```
 
-### Operator overloading (`syntax.operator`)
+### Operator overloading (`syntax.operator-overload`)
 
 An operator is a field keyed by its symbol. In `this['#'] = you -> ...`, `me` is the receiver and `you` the right operand.
 
@@ -711,10 +797,12 @@ class Num(me)
 end class;
 var n = Num(2);
 ?. n .# 3;
+
 ```
 Expected output:
 ```text
 30
+
 ```
 
 ## Semantics
@@ -730,12 +818,14 @@ var m = new [];
 ?. m.nope = nil;
 ?. m['nope'] = nil;
 ?. m[0] = nil;
+
 ```
 Expected output:
 ```text
 True
 True
 True
+
 ```
 
 ### nil acts as zero in arithmetic (`sem.nil-arithmetic`)
@@ -752,6 +842,7 @@ var z;
 ?. z + 1;
 ?. m.@has('k');
 ?. m.@has('no');
+
 ```
 Expected output:
 ```text
@@ -759,6 +850,7 @@ Expected output:
 1
 True
 False
+
 ```
 
 ### or/and return values (`sem.or-value`)
@@ -771,12 +863,14 @@ Transfer: js `x ?? default`; py `x if x is not None else default`;
 ?. (nil or 5);
 ?. (7 or 5);
 ?. (nil and 5) = nil;
+
 ```
 Expected output:
 ```text
 5
 7
 True
+
 ```
 
 ### result is not reset (`sem.result`)
@@ -797,6 +891,7 @@ fun g(n)
 end fun;
 ?. g(1);
 ?. g(0);
+
 ```
 Expected output:
 ```text
@@ -804,6 +899,7 @@ Expected output:
 1
 1
 0
+
 ```
 
 ### Identifiers are case-insensitive (`sem.case-insensitive`)
@@ -818,12 +914,14 @@ var Foo = 1;
 var m = new [name: 'Ada'];
 ?. m.NAME;
 ?. 'Hi'.UPPER();
+
 ```
 Expected output:
 ```text
 1
 Ada
 HI
+
 ```
 
 ### Named arguments (`sem.named-args`)
@@ -839,11 +937,13 @@ fun greet(name, punct)
 end fun;
 ?. greet('Ada');
 ?. greet(punct: '?', name: 'Bob');
+
 ```
 Expected output:
 ```text
 Hi Ada!
 Hi Bob?
+
 ```
 
 ### Value types (`sem.type`)
@@ -861,6 +961,7 @@ var b = true;
 ?. s.type();
 ?. z.type();
 ?. b.type();
+
 ```
 Expected output:
 ```text
@@ -868,6 +969,7 @@ Expected output:
 8
 0
 11
+
 ```
 
 ### Maps and lists are references (`sem.reference`)
@@ -886,12 +988,14 @@ var c = a.@clone();
 c.x = 3;
 ?. a.x;
 ?. c.x;
+
 ```
 Expected output:
 ```text
 2
 2
 3
+
 ```
 
 ### User methods vs built-in methods (`sem.user-vs-builtin`)
@@ -905,10 +1009,12 @@ class Box(v)
 end class;
 var b = Box(7);
 ?. b.get();
+
 ```
 Expected output:
 ```text
 7
+
 ```
 
 ## Built-ins
@@ -922,10 +1028,12 @@ Transfer: js `JSON.stringify(value)`; py `json.dumps(value)`;
 ```fun
 var m = new [a: 1, b: [2]];
 ?. m.@toJson(json: true);
+
 ```
 Expected output:
 ```text
 {"a":1,"b":[2]}
+
 ```
 
 ### .escape() (`builtin.escape`)
@@ -938,12 +1046,14 @@ Transfer: js `"a\nb"`; py `"a\nb"`; c `"a\nb"`;
 ?. 'a\nb'.length();
 ?. 'a\nb'.escape().length();
 ?. 'x\ty'.escape().length();
+
 ```
 Expected output:
 ```text
 4
 3
 3
+
 ```
 
 ## Modules
@@ -957,10 +1067,12 @@ Transfer: js `Array.prototype.map/filter`; py `map/filter`;
 ```fun
 use 'lib-set.fun';
 ?. ([1, 2, 3] | map(a -> a * 2)).@toJson();
+
 ```
 Expected output:
 ```text
 [2,4,6]
+
 ```
 
 ### lib-json (`module.lib-json`)
@@ -970,10 +1082,12 @@ JSON and FD parse/stringify helpers. The underlying built-ins are `.getJson()` a
 ```fun
 var m = '{"a": 1}'.getJson(json: true);
 ?. m.@toJson(json: true);
+
 ```
 Expected output:
 ```text
 {"a":1}
+
 ```
 
 ### runtime (`module.runtime`)
@@ -990,10 +1104,12 @@ except
   var e = runtime.lastError();
   ?. e.message = 'boom';
 end try;
+
 ```
 Expected output:
 ```text
 True
+
 ```
 
 ### fs (`module.fs`)
@@ -1005,10 +1121,12 @@ use 'fs.fun';
 var d = fs.tempDir('fun-ontology-');
 ?. d <> '';
 fs.removeAll(d);
+
 ```
 Expected output:
 ```text
 True
+
 ```
 
 ### cli (`module.cli`)
@@ -1017,10 +1135,12 @@ A command-line framework: subcommands, flags, aliases, env fallback, required fl
 
 ```fun
 ?. 'See fun/lib/cli.fun';
+
 ```
 Expected output:
 ```text
 See fun/lib/cli.fun
+
 ```
 
 ### http-server (`module.http-server`)
@@ -1029,10 +1149,12 @@ An HTTP server with routing, path parameters, middleware, static files and a blo
 
 ```fun
 ?. 'See fun/lib/http-server.fun';
+
 ```
 Expected output:
 ```text
 See fun/lib/http-server.fun
+
 ```
 
 ### http-client (`module.http-client`)
@@ -1043,10 +1165,12 @@ Transfer: js `fetch(url)`; py `requests.get(url)`;
 
 ```fun
 ?. 'See fun/lib/http-client.fun';
+
 ```
 Expected output:
 ```text
 See fun/lib/http-client.fun
+
 ```
 
 ### lib-fd (`module.lib-fd`)
@@ -1056,10 +1180,12 @@ FD parse and emit helpers. The underlying built-ins are `text.getJson(fd: true)`
 ```fun
 var m = 'a 1'.getJson(fd: true);
 ?. m.a;
+
 ```
 Expected output:
 ```text
 1
+
 ```
 
 ### lib-type (`module.lib-type`)
@@ -1069,10 +1195,12 @@ Type conversion helpers: `toStr`, `toNum`, `toTime`, `toByte`, `toChar`, `fromBy
 ```fun
 var n = 1;
 ?. n.type();
+
 ```
 Expected output:
 ```text
 3
+
 ```
 
 ### lib-host (`module.lib-host`)
@@ -1083,10 +1211,12 @@ Host detection and libc binding: `LibC()`, `IsWindows()`, `HostCurrPath()`, and 
 use 'lib-host.fun';
 var getpid = LibC().getapi('getpid', ':i');
 ?. getpid() > 0;
+
 ```
 Expected output:
 ```text
 True
+
 ```
 
 ### lib-cwinapi (`module.lib-cwinapi`)
@@ -1095,10 +1225,12 @@ Windows helper: `CWin32API('user32.dll', 'int MessageBoxA(HWND, LPCSTR, LPCSTR, 
 
 ```fun
 ?. 'Windows only: use CWin32API(dll, prototype)';
+
 ```
 Expected output:
 ```text
 Windows only: use CWin32API(dll, prototype)
+
 ```
 
 ### lib-cstruct (`module.lib-cstruct`)
@@ -1107,10 +1239,12 @@ The call `CStruct('struct Point { int x; int y; };', [x: 3, y: 4])` computes off
 
 ```fun
 ?. 'Use CStruct(declaration, values) for C layouts';
+
 ```
 Expected output:
 ```text
 Use CStruct(declaration, values) for C layouts
+
 ```
 
 ## Idioms
@@ -1128,11 +1262,13 @@ fun greet(name)
 end fun;
 ?. greet(nil);
 ?. greet('Ada');
+
 ```
 Expected output:
 ```text
 Hi anonymous
 Hi Ada
+
 ```
 
 ### Safe accumulator (`idiom.accumulator`)
@@ -1146,10 +1282,12 @@ var m = new [];
 m.k = (m.k or 0) + 1;
 m.k = (m.k or 0) + 1;
 ?. m.k;
+
 ```
 Expected output:
 ```text
 2
+
 ```
 
 ### Data pipeline (`idiom.pipeline`)
@@ -1163,11 +1301,13 @@ use 'lib-set.fun';
 var xs = [1, 2, 3, 4];
 ?. (xs | map(a -> a * a)).@toJson();
 ?. filter(xs, a -> a > 2).@toJson();
+
 ```
 Expected output:
 ```text
 [1,4,9,16]
 [3,4]
+
 ```
 
 ### Closure counter (`idiom.closure`)
@@ -1183,11 +1323,13 @@ end fun;
 var add2 = adder(2);
 ?. add2(3);
 ?. add2(10);
+
 ```
 Expected output:
 ```text
 5
 12
+
 ```
 
 ### JSON round trip (`idiom.json-roundtrip`)
@@ -1202,11 +1344,13 @@ var m = s.getJson(json: true);
 ?. m.users[0].name;
 m.users[0].active = true;
 ?. m.@toJson(json: true);
+
 ```
 Expected output:
 ```text
 Ada
 {"users":[{"name":"Ada","active":true}]}
+
 ```
 
 ### Read and write files (`idiom.file-io`)
@@ -1221,10 +1365,12 @@ var p = fs.tempFile('fun-ontology-');
 p.save('hello');
 ?. p.load();
 fs.removeAll(p);
+
 ```
 Expected output:
 ```text
 hello
+
 ```
 
 ### Command-line arguments (`idiom.cli`)
@@ -1235,10 +1381,12 @@ Transfer: js `process.argv`; py `sys.argv`;
 
 ```fun
 ?. 0.arg().length() > 0;
+
 ```
 Expected output:
 ```text
 True
+
 ```
 
 ### Call native code (`idiom.ffi`)
@@ -1251,10 +1399,12 @@ Transfer: c `#include <unistd.h>; getpid();`; js `native addon`;
 use 'lib-host.fun';
 var getpid = LibC().getapi('getpid', ':i');
 ?. getpid() > 0;
+
 ```
 Expected output:
 ```text
 True
+
 ```
 
 ## Pitfalls
@@ -1268,11 +1418,13 @@ Transfer: js `===`; py `==`; c `==`;
 ```fun
 ?. (1 = 1);
 ?. (1 <> 2);
+
 ```
 Expected output:
 ```text
 True
 True
+
 ```
 
 ### Newlines do not end statements (`pit.newline-is-not-a-statement`)
@@ -1285,10 +1437,12 @@ Transfer: js `automatic semicolon insertion`; py `indentation ends statements`;
 var a = 1
   + 2;
 ?. a;
+
 ```
 Expected output:
 ```text
 3
+
 ```
 
 ### Literals do not decode backslash escapes (`pit.backslash-escape`)
@@ -1301,12 +1455,14 @@ Transfer: js `"a\nb"`; py `"a\nb"`;
 ?. 'a\nb'.length();
 ?. 'a\nb'.escape().length();
 ?. ('a' & 10.toChar() & 'b').length();
+
 ```
 Expected output:
 ```text
 4
 3
 3
+
 ```
 
 ### Optional chaining is limited (`pit.optional-chain`)
@@ -1319,11 +1475,13 @@ Transfer: js `a?.k?.()`;
 fun pick(o, k) result = o?.k?; end fun;
 ?. pick(new [k: 7], 'k');
 ?. pick(nil, 'k') = nil;
+
 ```
 Expected output:
 ```text
 7
 True
+
 ```
 
 ### Regex match group access (`pit.match-group`)
@@ -1336,11 +1494,13 @@ Transfer: js `m[0]`; py `m.group(0)`;
 var m = 'a12'.match(/(\d+)/);
 ?. m.@(0);
 ?. m.@(1);
+
 ```
 Expected output:
 ```text
 12
 12
+
 ```
 
 ### A missing value also equals zero (`pit.missing-key-accumulate`)
@@ -1356,6 +1516,7 @@ var m = new [];
 ?. m.@has('k');
 m.k = 0;
 ?. m.@has('k');
+
 ```
 Expected output:
 ```text
@@ -1363,6 +1524,7 @@ True
 True
 False
 True
+
 ```
 
 ### [] is a list, new [] is a map (`pit.array-vs-map`)
@@ -1376,11 +1538,13 @@ var xs = [10, 20];
 var m = new [a: 10];
 ?. xs[1];
 ?. m.a;
+
 ```
 Expected output:
 ```text
 20
 10
+
 ```
 ```fun
 var m = new [];
@@ -1388,11 +1552,13 @@ m.k = 1;
 ?. m.@toJson();
 var xs = new [1, 2];
 ?. xs.@toJson();
+
 ```
 Expected output:
 ```text
 [k:1]
 [1,2]
+
 ```
 
 ### result vs return (`pit.return-keyword`)
@@ -1408,10 +1574,12 @@ fun f()
   result = 3;
 end fun;
 ?. f();
+
 ```
 Expected output:
 ```text
 2
+
 ```
 
 ## Tooling
@@ -1424,10 +1592,12 @@ Transfer: js `node hello.js`; py `python hello.py`;
 
 ```fun
 ?. 'Use: fun hello.fun';
+
 ```
 Expected output:
 ```text
 Use: fun hello.fun
+
 ```
 
 ### Tests (`tool.test`)
@@ -1438,10 +1608,12 @@ Transfer: js `test('name', () => expect(a).toBe(b))`; py `def test_name(): asser
 
 ```fun
 ?. 'Write this in a *_test.fun file, then run: fun test';
+
 ```
 Expected output:
 ```text
 Write this in a *_test.fun file, then run: fun test
+
 ```
 
 ### Packages (`tool.package`)
@@ -1452,10 +1624,12 @@ Transfer: js `package.json / npm`; py `pyproject.toml / pip`;
 
 ```fun
 ?. 'fun package init myapp';
+
 ```
 Expected output:
 ```text
 fun package init myapp
+
 ```
 
 ### fun-safe (`tool.fun-safe`)
@@ -1464,10 +1638,12 @@ A restricted build with native code, arbitrary memory access, and file/compile a
 
 ```fun
 ?. 'fun-safe script.fun';
+
 ```
 Expected output:
 ```text
 fun-safe script.fun
+
 ```
 
 ### fun-mt and workers (`tool.mt`)
@@ -1476,10 +1652,12 @@ The `fun-mt` build is the opt-in multi-threaded build. A worker parses its own m
 
 ```fun
 ?. 'Requires fun-mt and use lib-worker.fun';
+
 ```
 Expected output:
 ```text
 Requires fun-mt and use lib-worker.fun
+
 ```
 
 ## Platforms
@@ -1491,10 +1669,12 @@ Windows 95 through Windows 11, Linux x64/arm64 (glibc 2.17+), macOS x64/arm64, a
 ```fun
 var h = 'host'.arg().getJson(fd: true);
 ?. h.os <> '';
+
 ```
 Expected output:
 ```text
 True
+
 ```
 
 ## Tasks
@@ -1509,10 +1689,90 @@ for i = 0 to doc.items.@count() - 1 do
   doc.items[i].n *= 10;
 end do;
 ?. doc.@toJson(json: true);
+
 ```
 Expected output:
 ```text
 {"items":[{"n":10},{"n":20}]}
+
+```
+
+### Write a file and run it (`task.quickstart`)
+
+Save a script with a `.fun` suffix and run it with `fun file.fun`. Whole-file helpers are built in: `'path'.save(text)` writes and `'path'.load()` reads. This example writes to a temporary directory and removes it again.
+
+```fun
+use 'fs.fun';
+var d = fs.tempDir('fun-quick-');
+var f = d & '/out.txt';
+f.save('hello');
+?. f.load();
+fs.removeAll(d);
+
+```
+Expected output:
+```text
+hello
+
+```
+
+### FizzBuzz (`task.fizzbuzz`)
+
+Print 1 to 15, replacing multiples of 3 with Fizz, of 5 with Buzz, and of both with FizzBuzz. Use `mod` for the remainder and `&` to join strings.
+
+```fun
+for i = 1 to 15 do
+  var out = '';
+  if i mod 3 = 0 then out &= 'Fizz'; end if;
+  if i mod 5 = 0 then out &= 'Buzz'; end if;
+  if out = '' then out = i; end if;
+  ?. out;
+end do;
+
+```
+Expected output:
+```text
+1
+2
+Fizz
+4
+Buzz
+Fizz
+7
+8
+Fizz
+Buzz
+11
+Fizz
+13
+14
+FizzBuzz
+
+```
+
+### Word count (`task.word-count`)
+
+Split text into words, accumulate counts in a map, then print key and value with `for k: v in map`. Use `x = (x or 0) + 1` so a new key starts at zero.
+
+```fun
+use 'lib-regex.fun';
+var text = 'a b a c b a';
+var words = split(/\s+/, text);
+var counts = new [];
+for w in words do
+  counts[w] = (counts[w] or 0) + 1;
+end do;
+for k: v in counts do
+  ?. k & ': ' & v;
+end do;
+
+```
+Expected output:
+```text
+a: 3
+b: 2
+c: 1
+
 ```
 
 ### A tiny HTTP JSON endpoint (`task.hello-server`)
@@ -1528,10 +1788,12 @@ Bind a libc function by name and signature, then call it from Fun. Use CStruct/C
 use 'lib-host.fun';
 var getpid = LibC().getapi('getpid', ':i');
 ?. getpid() > 0;
+
 ```
 Expected output:
 ```text
 True
+
 ```
 
 ### Parse argv (`task.cli-args`)
@@ -1540,9 +1802,11 @@ Read positional arguments with `i.arg()`, or use `Argv()`/`cli.fun` for flags an
 
 ```fun
 ?. 0.arg().length() > 0;
+
 ```
 Expected output:
 ```text
 True
+
 ```
 

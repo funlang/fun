@@ -237,16 +237,33 @@ end fun;
 fun renderCard(o, maxLevel, withExamples)
   var out = '# Fun language card' & 10.toChar() & 10.toChar();
   out &= 'Fun ' & o.meta.funVersion & ', ontology v' & o.meta.version & '.' & 10.toChar() & 10.toChar();
+  if maxLevel = 0 then
+    for c in o.concepts do
+      if c.id = 'task.quickstart' then
+        out &= '## Quick start' & 10.toChar() & 10.toChar();
+        out &= c.summary & 10.toChar() & 10.toChar();
+        if c.examples <> nil then
+          for e in c.examples do
+            if e.runnable.type() = 11 and not e.runnable then next; end if;
+            out &= codeBlock('fun', e.code) & 10.toChar() & 10.toChar();
+            exit;
+          end do;
+        end if;
+        exit;
+      end if;
+    end do;
+  end if;
   for t in orderedTypes() do
     var any = false;
     for c in o.concepts do
       if c.type = t and c.level <= maxLevel then
+        if maxLevel = 0 and c.id = 'task.quickstart' then next; end if;
         if not any then out &= '## ' & typeTitle(t) & 10.toChar() & 10.toChar(); any = true; end if;
         out &= '- `' & cardOf(c) & '` (' & c.id & '): ' & c.summary & 10.toChar();
-        if withExamples and c.examples <> nil then
+        if (withExamples or c.type = 'task') and c.examples <> nil then
           for e in c.examples do
             if e.runnable.type() = 11 and not e.runnable then next; end if;
-            out &= 10.toChar() & '```fun' & 10.toChar() & e.code & '```' & 10.toChar();
+            out &= 10.toChar() & codeBlock('fun', e.code) & 10.toChar();
             exit;
           end do;
         end if;

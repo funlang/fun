@@ -109,7 +109,11 @@ fun search(o, q, limit)
 end fun;
 
 fun codeBlock(lang, code)
-  result = '```' & lang & 10.toChar() & code & '```';
+  var body = code or '';
+  if body <> '' and body[body.length()] <> 10.toChar() then
+    body &= 10.toChar();
+  end if;
+  result = '```' & lang & 10.toChar() & body & '```';
 end fun;
 
 fun render(c, detail)

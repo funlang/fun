@@ -188,7 +188,7 @@ var text = 'out.txt'.load();
 For directories, walking and atomic writes use `fs.fun`; for byte-oriented
 I/O use `fs.open` and the `io.fun` reader/writer contracts:
 
-```fun
+```fun no-run
 use 'fs.fun';
 use 'io.fun';
 
@@ -230,7 +230,7 @@ fun run
 `fun pack` embeds the app and its libraries into one executable. Tests are
 `*_test.fun` files using `test.fun`:
 
-```fun
+```fun no-run
 use 'test.fun';
 use '../src/lib.fun';
 
@@ -250,7 +250,7 @@ Go deeper: [`docs/tooling.md`](tooling.md).
 `HttpServer` is a blocking, single-threaded server; handlers receive a request
 and a response object.
 
-```fun
+```fun no-run
 use 'http-server.fun';
 
 fun hello(req, res)
@@ -280,7 +280,7 @@ Go deeper: [`fun/demos`](../fun/demos) and the HTTP/cron sections in
 `cron` schedules callbacks on the current thread. Worker isolation is opt-in:
 use the `fun-mt` binary (the default `fun` reports a clear error).
 
-```fun
+```fun no-run
 use 'lib-worker.fun';
 
 var w = WorkerFile('job.fun', 'sum', '[1,2,3]');

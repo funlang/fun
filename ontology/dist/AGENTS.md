@@ -34,7 +34,8 @@ general Fun development
 A `fun name(params) ... end fun;` returns the value assigned to `result`; `return expr;` exits early. A one-expression function can also be written `var name(a, b) = expr;`. `result` is not reset on entry, so initialize it explicitly.
 
 ```fun
-fun f(a, b) result = a + b; end fun;```
+fun f(a, b) result = a + b; end fun;
+```
 
 Transfer: js `function f(a, b) { return a + b; }`; py `def f(a, b): return a + b`; c `int f(int a, int b) { return a + b; }`;
 
@@ -44,7 +45,8 @@ Transfer: js `function f(a, b) { return a + b; }`; py `def f(a, b): return a + b
 The command `fun file.fun` runs a script; `fun test` runs a package's tests; `fun pack` builds one executable; `fun package init` creates a manifest.
 
 ```fun
-fun hello.fun / fun test / fun pack```
+fun hello.fun / fun test / fun pack
+```
 
 Transfer: js `node hello.js`; py `python hello.py`;
 
@@ -54,7 +56,8 @@ Transfer: js `node hello.js`; py `python hello.py`;
 A restricted build with native code, arbitrary memory access, and file/compile access removed. Use it for plugins and untrusted scripts.
 
 ```fun
-fun-safe untrusted.fun```
+fun-safe untrusted.fun
+```
 
 
 ### There is no == (`pit.double-equals`)
@@ -62,7 +65,8 @@ fun-safe untrusted.fun```
 Use `=` for equality inside an expression, and `<>` or `!=` for inequality. `==` is not Fun.
 
 ```fun
-if a = b then ...; if a <> b then ...;```
+if a = b then ...; if a <> b then ...;
+```
 
 Transfer: js `===`; py `==`; c `==`;
 
@@ -72,7 +76,8 @@ Transfer: js `===`; py `==`; c `==`;
 Inside `fun`, assigning `result` sets the return value; `return expr;` returns immediately. A bare `return;` returns the current `result`, which may be stale.
 
 ```fun
-result = expr; or return expr;```
+result = expr; or return expr;
+```
 
 Transfer: js `return x`; py `return x`;
 
@@ -82,7 +87,8 @@ Transfer: js `return x`; py `return x`;
 A Fun script is a sequence of statements; `?.` prints a value and a newline.
 
 ```fun
-?. 'Hello, Fun!';```
+?. 'Hello, Fun!';
+```
 
 Transfer: js `console.log('Hello')`; py `print('Hello')`; c `puts("Hello");`;
 
@@ -96,5 +102,6 @@ Transfer: js `console.log('Hello')`; py `print('Hello')`; c `puts("Hello");`;
 - `use 'lib-set.fun';` (syntax.use)
 
 ## Pitfalls
+
 
 ```

@@ -170,14 +170,14 @@ var p = Person('Ada');
 整文件读写是内置能力：
 
 ```fun
-save('out.txt', 'hello');
+'out.txt'.save('hello');
 var text = 'out.txt'.load();
 ```
 
 目录、遍历与原子写用 `fs.fun`；按字节读写用 `fs.open` 和 `io.fun` 的
 reader/writer 契约：
 
-```fun
+```fun no-run
 use 'fs.fun';
 use 'io.fun';
 
@@ -218,7 +218,7 @@ fun run
 `fun pack` 把应用和依赖库打成单个可执行文件。测试是使用 `test.fun` 的
 `*_test.fun` 文件：
 
-```fun
+```fun no-run
 use 'test.fun';
 use '../src/lib.fun';
 
@@ -237,7 +237,7 @@ fun test
 
 `HttpServer` 是阻塞式单线程服务器；handler 收到 request 和 response 对象。
 
-```fun
+```fun no-run
 use 'http-server.fun';
 
 fun hello(req, res)
@@ -266,7 +266,7 @@ s.run();
 `cron` 在当前线程调度回调。worker 隔离是 opt-in 的：使用 `fun-mt`
 二进制（默认 `fun` 会给出明确错误）。
 
-```fun
+```fun no-run
 use 'lib-worker.fun';
 
 var w = WorkerFile('job.fun', 'sum', '[1,2,3]');

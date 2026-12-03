@@ -503,7 +503,7 @@ while i < 2 { i += 1; }
     type construct
     name for-in forms
     summary Four forms: `for v in xs` gives the value, `for v, i in xs` gives value and index, `for k: v in map` gives key and value, and `for k: v, i in map` adds the index. Numeric `for` accepts `step`.
-    level 1
+    level 0
     tags
       - core
       - control
@@ -550,7 +550,7 @@ b21
     type construct
     name exit and next
     summary The commands `exit` and `next` leave the innermost loop or skip to the next iteration. Add `when c` to make either conditional.
-    level 1
+    level 0
     tags
       - core
       - control
@@ -586,7 +586,7 @@ end loop;
     type construct
     name Operators
     summary Arithmetic `+ - * / ^ div mod`; comparison `= <> != < <= > >=`; logic `and or not`; string `&`; membership `in`; bitwise `bit and/or/xor`, `bit not`, `<< >>`; regex `=~ !~`. `^` is power, and `div`/`mod` are integer division and remainder.
-    level 1
+    level 0
     tags
       - core
       - syntax
@@ -693,7 +693,7 @@ cleanup
       py `class C: def __init__(self, x): self.x = x`
     relations
       seeAlso
-        - syntax.operator
+        - syntax.operator-overload
     examples
       -
         code `class Point(x, y)
@@ -1336,7 +1336,7 @@ Hi Bob?
     type semantic
     name Value types
     summary The method `.type()` returns 0 nil, 3 int, 5 real, 6 currency, 7 time, 8 string, 11 bool, -1 other. Integers are 32-bit unless explicitly 64-bit.
-    level 1
+    level 0
     tags
       - semantic
       - type
@@ -1373,7 +1373,7 @@ var b = true;
     type semantic
     name Maps and lists are references
     summary Assigning a map or list copies the reference. Mutating one alias is visible through the other; use `@clone()` for an independent copy.
-    level 1
+    level 0
     tags
       - semantic
       - data
@@ -1579,7 +1579,7 @@ m.users[0].active = true;
     type idiom
     name Read and write files
     summary The built-in `'path'.load()` reads a whole file; `'path'.save(text)` writes one. For directories, atomic writes and walking use `use 'fs.fun';`.
-    level 1
+    level 0
     tags
       - idiom
       - io
@@ -1767,7 +1767,7 @@ True
     type pitfall
     name Optional chaining is limited
     summary The form `x?.k?` makes the base and the member optional. It does not make a following call optional, and `f()?.x` is not the JS form; assign to a variable first.
-    level 1
+    level 0
     tags
       - pitfall
       - syntax
@@ -2359,7 +2359,7 @@ fs.removeAll(d);
 `
 
   -
-    id syntax.operator
+    id syntax.operator-overload
     type construct
     name Operator overloading
     summary An operator is a field keyed by its symbol. In `this['#'] = you -> ...`, `me` is the receiver and `you` the right operand.
@@ -2575,6 +2575,127 @@ end do;
 ?. doc.@toJson(json: true);
 `
         expect `{"items":[{"n":10},{"n":20}]}
+`
+
+  -
+    id task.quickstart
+    type task
+    name Write a file and run it
+    summary Save a script with a `.fun` suffix and run it with `fun file.fun`. Whole-file helpers are built in: `'path'.save(text)` writes and `'path'.load()` reads. This example writes to a temporary directory and removes it again.
+    level 0
+    tags
+      - task
+      - quickstart
+      - io
+    card `'out.txt'.save('hello'); ?. 'out.txt'.load();`
+    intent
+      - quick start
+      - write a file
+      - run a script
+      - 快速开始
+      - 写文件
+      - 运行脚本
+    relations
+      requires
+        - idiom.file-io
+        - module.fs
+        - tool.funcmd
+    examples
+      -
+        code `use 'fs.fun';
+var d = fs.tempDir('fun-quick-');
+var f = d & '/out.txt';
+f.save('hello');
+?. f.load();
+fs.removeAll(d);
+`
+        expect `hello
+`
+
+  -
+    id task.fizzbuzz
+    type task
+    name FizzBuzz
+    summary Print 1 to 15, replacing multiples of 3 with Fizz, of 5 with Buzz, and of both with FizzBuzz. Use `mod` for the remainder and `&` to join strings.
+    level 0
+    tags
+      - task
+      - control
+    card `if i mod 3 = 0 then ...`
+    intent
+      - fizzbuzz
+      - modulo
+      - 取余
+      - 练习
+    relations
+      requires
+        - syntax.operators
+        - syntax.loop-control
+        - syntax.string
+    examples
+      -
+        code `for i = 1 to 15 do
+  var out = '';
+  if i mod 3 = 0 then out &= 'Fizz'; end if;
+  if i mod 5 = 0 then out &= 'Buzz'; end if;
+  if out = '' then out = i; end if;
+  ?. out;
+end do;
+`
+        expect `1
+2
+Fizz
+4
+Buzz
+Fizz
+7
+8
+Fizz
+Buzz
+11
+Fizz
+13
+14
+FizzBuzz
+`
+
+  -
+    id task.word-count
+    type task
+    name Word count
+    summary Split text into words, accumulate counts in a map, then print key and value with `for k: v in map`. Use `x = (x or 0) + 1` so a new key starts at zero.
+    level 0
+    tags
+      - task
+      - data
+    card `for k: v in map do ?. k & v; end do;`
+    intent
+      - word count
+      - frequency
+      - iterate map
+      - 词频
+      - 统计
+    relations
+      requires
+        - syntax.for-in
+        - syntax.collection
+        - idiom.accumulator
+    examples
+      -
+        code `use 'lib-regex.fun';
+var text = 'a b a c b a';
+var words = split(/\s+/, text);
+var counts = new [];
+for w in words do
+  counts[w] = (counts[w] or 0) + 1;
+end do;
+for k: v in counts do
+  ?. k & ': ' & v;
+end do;
+`
+        expect `a: 3
+b: 2
+c: 1
 `
 
   -

@@ -5,8 +5,9 @@ It is not a second manual. It is the machine-facing projection of the manual,
 the grammar, the standard library, the regression suite and the pitfalls that
 models actually hit.
 
-Status: **seed (v0.1.0)**. 78 concepts, 93 executed examples, 119 indexed
-stdlib modules, zero stale relations. The design rationale is in
+Status: **seed (v0.1.0)**. A versioned concept graph, an executed example
+suite, and a generated stdlib module index, with zero stale relations. The
+generated counts live in `dist/stdlib.json` and `dist/index.json`. The design rationale is in
 [`docs/ai-ontology.md`](../docs/ai-ontology.md) and
 [`docs/ai-ontology.zh.md`](../docs/ai-ontology.zh.md).
 

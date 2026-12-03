@@ -38,7 +38,7 @@ var n = Number(2);
 **贴入 C 声明，直接调用。** 在 Windows 上，`CWin32API` 解析函数原型，生成 FFI
 签名，并用命名参数调用：
 
-```fun
+```fun no-run
 use 'lib-cwinapi.fun';
 
 var msgBox = CWin32API('user32.dll',
@@ -304,7 +304,7 @@ FD 取值规则（解释器、`fd.js`/`fd2.js` 与 BNF 读取器一致）的完�
 
 在 Windows 上，`CWin32API` 接受 C 头文件里原样的声明，并暴露命名参数：
 
-```fun
+```fun no-run
 use 'lib-cwinapi.fun';
 
 var msgBox = CWin32API('user32.dll',
@@ -320,7 +320,7 @@ msgBox.call([lpText: 'Hello from Fun', lpCaption: 'Fun', uType: 0]);
 
 其余场景用**紧凑的签名串**约定暴露原生函数。标准库中的例子：
 
-```fun
+```fun no-run
 'kernel32'.getapi('VirtualAlloc', 'iiii:i');  // 4 个 int 参数 -> int
 'tcc'.getapi('tcc_new', 'v:i');               // void 参数 -> int
 ```

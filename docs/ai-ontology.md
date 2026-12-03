@@ -56,8 +56,8 @@ standard library, the regression suite, the docs and changelog, the platform
 capability matrix. The rule is: the ontology does not duplicate facts, it
 cites them.
 
-**L1 graph** currently has 78 concepts: constructs, semantics, built-ins,
-modules, idioms, pitfalls, tools, platforms and tasks. Types drive projection
+**L1 graph**: constructs, semantics, built-ins, modules, idioms, pitfalls,
+tools, platforms and tasks. Types drive projection
 and ranking; levels drive token budgets; edges drive expansion.
 
 **L2 projections** are generated, never hand-edited:
@@ -153,9 +153,9 @@ caching.
 
 ## 7. Roadmap
 
-- **M0 (this change)**: 78 concepts, 93 executed examples, validator, cards,
-  `llms.txt`, JSON-LD, MCP server, a 119-module stdlib index, and a 5-task
-  FunBench seed.
+- **M0 (this change)**: the initial concept graph, executed examples,
+  validator, cards, `llms.txt`, JSON-LD, MCP server, a generated stdlib
+  index, and a 5-task FunBench seed.
 - **M1 (in progress)**: the stdlib index and `stdlib_search` exist; next are
   richer signatures, module examples, doctests and the `fun check` /
   `fun explain` CLI.

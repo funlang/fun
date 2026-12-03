@@ -2,6 +2,20 @@
 
 Fun 9.5.8, ontology v0.1.0.
 
+## Quick start
+
+Save a script with a `.fun` suffix and run it with `fun file.fun`. Whole-file helpers are built in: `'path'.save(text)` writes and `'path'.load()` reads. This example writes to a temporary directory and removes it again.
+
+```fun
+use 'fs.fun';
+var d = fs.tempDir('fun-quick-');
+var f = d & '/out.txt';
+f.save('hello');
+?. f.load();
+fs.removeAll(d);
+
+```
+
 ## Syntax
 
 - `?. 'Hello, Fun!';` (syntax.hello): A Fun script is a sequence of statements; `?.` prints a value and a newline.
@@ -15,6 +29,9 @@ Fun 9.5.8, ontology v0.1.0.
 - `if c then ... end if; / if c { ... }` (syntax.if): The form `if c then ... elsif c2 then ... else ... end if;` supports branches. The shorthand `if c { ... }` is a single branch only and takes no `elsif` or `else`.
 - `case x is when 1 do ... else ... end case;` (syntax.case): The form `case expr is when v do ... else ... end case;` matches values.
 - `for i = 1 to 3 do ... end do;` (syntax.loop): Forms: `for i = a to b do ... end do;`, `for k: v in set do ... end do;`, `while c do ... end do;`, and `loop ... exit when c; ... end loop;`. `while c loop ... end loop;` and `for ... loop ... end loop;` are accepted equivalents; `while c { ... }` and `for ... { ... }` are single-block shorthands. `next when c;` skips.
+- `for v, i in xs / for k: v, i in map` (syntax.for-in): Four forms: `for v in xs` gives the value, `for v, i in xs` gives value and index, `for k: v in map` gives key and value, and `for k: v, i in map` adds the index. Numeric `for` accepts `step`.
+- `exit when c; next when c;` (syntax.loop-control): The commands `exit` and `next` leave the innermost loop or skip to the next iteration. Add `when c` to make either conditional.
+- `^ div mod in bit and/or/xor << >>` (syntax.operators): Arithmetic `+ - * / ^ div mod`; comparison `= <> != < <= > >=`; logic `and or not`; string `&`; membership `in`; bitwise `bit and/or/xor`, `bit not`, `<< >>`; regex `=~ !~`. `^` is power, and `div`/`mod` are integer division and remainder.
 - `try ... except ... end try;` (syntax.try): The form `try ... except ... finally ... end try;` catches `raise` and runtime errors. `runtime.lastError()` exposes message, file, line and stack.
 - `class C(x) var x = x; fun get() result = x; end fun; end class;` (syntax.class): A `class Name(params) ... end class;` body runs as the constructor; `var` fields become members, `fun` declarations become methods, `this` is the instance and `base` the parent. Inherit with `class Child = Parent()`.
 - `use 'lib-set.fun';` (syntax.use): The statement `use 'lib-set.fun';` links a module by file name; `use 'x.fun' as ns;` namespaces it. Paths resolve relative to the script and the runtime `lib/` directory.
@@ -35,6 +52,8 @@ Fun 9.5.8, ontology v0.1.0.
 - `fun f() result = 0; ... end fun;` (sem.result): Each function has one `result` slot. It is not cleared on entry, so a call at the same stack depth can see the previous value. Always initialize `result`.
 - `Foo = foo; o.NAME = o.name;` (sem.case-insensitive): Variables, functions, members and built-in method names all fold case. Avoid local names that differ from another symbol only by case.
 - `f(b: 2, a: 1)` (sem.named-args): Call sites may name arguments: `f(b: 2, a: 1)`. Missing arguments are nil, so defaults are written as `if p = nil then p = default; end if`.
+- `x.type() -> 0/3/5/6/7/8/11/-1` (sem.type): The method `.type()` returns 0 nil, 3 int, 5 real, 6 currency, 7 time, 8 string, 11 bool, -1 other. Integers are 32-bit unless explicitly 64-bit.
+- `var b = a; b.k = 1; # a.k is 1; use a.@clone()` (sem.reference): Assigning a map or list copies the reference. Mutating one alias is visible through the other; use `@clone()` for an independent copy.
 
 ## Built-ins
 
@@ -52,12 +71,14 @@ Fun 9.5.8, ontology v0.1.0.
 - `m.k = (m.k or 0) + 1;` (idiom.accumulator): Seed a counter explicitly when you want the intent to be obvious across builds: `m.k = (m.k or 0) + 1;`. On 9.5.7, `m.k += 1` also yields 1.
 - `xs | map(f)` (idiom.pipeline): The pipeline `xs | map(f)` reads left to right. Add `use 'lib-set.fun';` first. `map` takes the list last and composes; `filter` takes the list first.
 - `var m = s.getJson(json: true); ...; m.@toJson(json: true)` (idiom.json-roundtrip): Parse with `.getJson(json: true)`, inspect with member access, emit with `.@toJson(json: true)`.
+- `var s = 'in.txt'.load(); 'out.txt'.save(s);` (idiom.file-io): The built-in `'path'.load()` reads a whole file; `'path'.save(text)` writes one. For directories, atomic writes and walking use `use 'fs.fun';`.
 
 ## Pitfalls
 
 - `if a = b then ...; if a <> b then ...;` (pit.double-equals): Use `=` for equality inside an expression, and `<>` or `!=` for inequality. `==` is not Fun.
 - `a = 1; b = 2;` (pit.newline-is-not-a-statement): A newline is whitespace. Put `;` between statements; a continuation line can silently join the previous expression.
 - `'a\nb'.escape()` (pit.backslash-escape): The literal `'\n'` is a backslash followed by `n`, not a newline. Call `.escape()` to decode it, or use `10.toChar()` or a multiline backtick string.
+- `a?.k? only` (pit.optional-chain): The form `x?.k?` makes the base and the member optional. It does not make a following call optional, and `f()?.x` is not the JS form; assign to a variable first.
 - `m.@has('k')` (pit.missing-key-accumulate): A missing value compares equal to nil and to 0, so `if x = 0` cannot tell "absent" from "zero". Use `.@has(key)` when presence matters.
 - `[1,2,3] / new [k: v]` (pit.array-vs-map): A list literal `[1, 2]` is ordered; `new [a: 1]` is a string-keyed map and `new []` is an empty map, but `new [1, 2]` is a list. Do not use `{}` for either.
 - `result = expr; or return expr;` (pit.return-keyword): Inside `fun`, assigning `result` sets the return value; `return expr;` returns immediately. A bare `return;` returns the current `result`, which may be stale.
@@ -69,4 +90,40 @@ Fun 9.5.8, ontology v0.1.0.
 ## Tasks
 
 - `parse -> mutate -> stringify` (task.json-transform): Parse a JSON document, update a nested value, and emit JSON again.
+
+```fun
+var doc = '{"items": [{"n": 1}, {"n": 2}]}'.getJson(json: true);
+for i = 0 to doc.items.@count() - 1 do
+  doc.items[i].n *= 10;
+end do;
+?. doc.@toJson(json: true);
+
+```
+- `if i mod 3 = 0 then ...` (task.fizzbuzz): Print 1 to 15, replacing multiples of 3 with Fizz, of 5 with Buzz, and of both with FizzBuzz. Use `mod` for the remainder and `&` to join strings.
+
+```fun
+for i = 1 to 15 do
+  var out = '';
+  if i mod 3 = 0 then out &= 'Fizz'; end if;
+  if i mod 5 = 0 then out &= 'Buzz'; end if;
+  if out = '' then out = i; end if;
+  ?. out;
+end do;
+
+```
+- `for k: v in map do ?. k & v; end do;` (task.word-count): Split text into words, accumulate counts in a map, then print key and value with `for k: v in map`. Use `x = (x or 0) + 1` so a new key starts at zero.
+
+```fun
+use 'lib-regex.fun';
+var text = 'a b a c b a';
+var words = split(/\s+/, text);
+var counts = new [];
+for w in words do
+  counts[w] = (counts[w] or 0) + 1;
+end do;
+for k: v in counts do
+  ?. k & ': ' & v;
+end do;
+
+```
 
