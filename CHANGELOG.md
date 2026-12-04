@@ -33,6 +33,13 @@ This project records notable changes in the style of [Keep a Changelog](https://
   runs fail. The current case file matches both Apple as and GNU binutils
   2.42.
 
+- The aarch64 backend covers a first integer batch beyond the initial JIT
+  subset: `mul`/`madd`/`msub`/`mneg`/`smulh`/`umulh`/`sdiv`/`udiv`, register
+  and immediate `lsl`/`lsr`/`asr`/`ror`, `cbz`/`cbnz`, `bic`/`orn`/`eon`, and
+  `sxtb`/`sxth`/`sxtw`/`uxtb`/`uxth`. Immediate shifts use the UBFM/SBFM/EXTR
+  aliases, and `cbz`/`cbnz` reuse the label fixup pass. The new forms are
+  byte-checked against both Apple as and GNU binutils 2.42.
+
 ## [9.5.8] - 2026-11-29
 
 - `smtp` adds a mail-sending client: `smtp.open(host, port, opts)` builds a

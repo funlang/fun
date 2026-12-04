@@ -49,11 +49,11 @@
 // Operand shapes: x/w = 64/32-bit register (sp/xzr map to 31), # = immediate,
 // lsl/lsr/asr/ror = shift, c = condition, L = label, [x], [x#], [x#]!, [x+x],
 // [x+xs] = memory forms (post-index is "[x]" followed by a separate # operand).
-// Local labels and B/BL/B.cond fixups are resolved here in two passes. A
-// numeric branch operand (`b #N`, `bl #N`, `b.cond #N`) is a signed BYTE
-// offset from the branch instruction itself (the assembler-target-address
-// reading that gas uses does not apply to this snippet assembler); use labels
-// unless you are hand-computing an offset.
+// Local labels and B/BL/B.cond/CBZ/CBNZ fixups are resolved here in two
+// passes. A numeric branch operand (`b #N`, `bl #N`, `b.cond #N`, `cbz/cbnz
+// #N`) is a signed BYTE offset from the branch instruction itself (the
+// assembler-target-address reading that gas uses does not apply to this
+// snippet assembler); use labels unless you are hand-computing an offset.
 
 use 'lib-asm.fun';
 use 'lib-zlib.fun';
@@ -508,10 +508,53 @@ fun _a64_mov(words, rd, im, names)
 end fun;
 
 // ------------------------------------------------------------ line encoder
-fun _a64_branch_bits(mn)
-  if mn = 'b' or mn = 'bl' then return [ bpos: 0, wid: 26 ]; end if;
-  if mn.substr(0, 2) = 'b.' then return [ bpos: 5, wid: 19 ]; end if;
+fun _a64_branch_info(mn)
+  if mn = 'b' or mn = 'bl' then return [ bpos: 0, wid: 26, idx: 0 ]; end if;
+  if mn.substr(0, 2) = 'b.' then return [ bpos: 5, wid: 19, idx: 0 ]; end if;
+  if mn = 'cbz' or mn = 'cbnz' then return [ bpos: 5, wid: 19, idx: 1 ]; end if;
   result = nil;
+end fun;
+
+// lsl/lsr/asr #n -> UBFM/SBFM; ror #n -> EXTR with the same source in Rm/Rn.
+fun _a64_shift_imm(words, mn, info)
+  var rd = info[0];
+  var rn = info[1];
+  var w64 = rd.typ = 'x';
+  var width = 64;
+  if not w64 then width = 32; end if;
+  if (rd.typ <> 'x' and rd.typ <> 'w') or rn.typ <> rd.typ then
+    raise 'shift operands must be x/x or w/w: $mn'.eval();
+  end if;
+  var lt = rd.text.lower();
+  var rt = rn.text.lower();
+  if lt = 'sp' or lt = 'wsp' or rt = 'sp' or rt = 'wsp' then
+    raise 'shift operands cannot be sp: $mn'.eval();
+  end if;
+  var sh = info[2].num;
+  if sh < 0 or sh > width - 1 then
+    raise 'shift amount out of range: $sh'.eval();
+  end if;
+  var w = 0;
+  if mn = 'ror' then
+    var base = 0x13800000;
+    if w64 then base = 0x93C00000; end if;
+    w = base bit or (rn.num << 16) bit or (rn.num << 5) bit or (sh << 10) bit or rd.num;
+  else
+    var base = 0x53000000;
+    if mn = 'asr' then base = 0x13000000; end if;
+    if w64 then
+      base = 0x93400000;
+      if mn <> 'asr' then base = 0xD3400000; end if;
+    end if;
+    var immr = sh;
+    var imms = width - 1;
+    if mn = 'lsl' then
+      immr = (width - sh) mod width;
+      imms = width - 1 - sh;
+    end if;
+    w = base bit or (immr << 16) bit or (imms << 10) bit or (rn.num << 5) bit or rd.num;
+  end if;
+  words.@add(w);
 end fun;
 
 fun _a64_encode_line(line, words, fixups, names)
@@ -547,6 +590,13 @@ fun _a64_encode_line(line, words, fixups, names)
     return;
   end if;
 
+  // lsl/lsr/asr/ror with a #n operand are UBFM/SBFM/EXTR aliases, not table entries
+  if (mn = 'lsl' or mn = 'lsr' or mn = 'asr' or mn = 'ror')
+     and info.@count() = 3 and info[2].typ = '#' then
+    _a64_shift_imm(words, mn, info);
+    return;
+  end if;
+
   var key = mn;
   if info.@count() > 0 then
     key &= ' ';
@@ -561,14 +611,17 @@ fun _a64_encode_line(line, words, fixups, names)
   var w = ('0x' & vp[0]).toNum();
   for j = 1 to vp.@count()-1 do w = _a64_slot(w, vp[j], info); end do;
 
-  // B/BL/B.cond to a local label: record a fixup resolved in the second pass.
-  var br = _a64_branch_bits(mn);
-  if br <> nil and info.@count() > 0 and info[0].typ = 'lbl' then
-    var f = new [];
-    f.wi = words.@count(); f.bpos = br.bpos; f.wid = br.wid; f.lbl = info[0].text;
-    fixups.@add(f);
-  elsif br <> nil and info.@count() > 0 and info[0].typ <> '#' then
-    raise 'branch target must be a label or #offset: $line'.eval();
+  // B/BL/B.cond/CBZ/CBNZ to a local label: record a fixup resolved in the second pass.
+  var br = _a64_branch_info(mn);
+  if br <> nil and info.@count() > br.idx then
+    var tgt = info[br.idx];
+    if tgt.typ = 'lbl' then
+      var f = new [];
+      f.wi = words.@count(); f.bpos = br.bpos; f.wid = br.wid; f.lbl = tgt.text;
+      fixups.@add(f);
+    elsif tgt.typ <> '#' then
+      raise 'branch target must be a label or #offset: $line'.eval();
+    end if;
   end if;
   words.@add(w);
 end fun;

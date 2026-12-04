@@ -211,6 +211,65 @@ b.le #0
 b.al #0
 `);
 
+show('mul_div', `#!asm
+mul x0, x1, x2
+mul w3, w4, w5
+madd x6, x7, x8, x9
+msub w10, w11, w12, w13
+mneg x14, x15, x16
+smulh x17, x18, x19
+umulh x20, x21, x22
+sdiv x23, x24, x25
+udiv w26, w27, w28
+`);
+
+show('shift_reg', `#!asm
+lsl x0, x1, x2
+lsr w3, w4, w5
+asr x6, x7, x8
+ror w9, w10, w11
+`);
+
+show('shift_imm', `#!asm
+lsl x0, x1, #0
+lsr x2, x3, #63
+asr w4, w5, #31
+ror x6, x7, #63
+ror w8, w9, #0
+`);
+
+show('cbz_cbnz', `#!asm
+loop:
+cbz x0, loop
+cbnz w1, loop
+cbz w2, loop
+cbnz x3, loop
+`);
+
+show('cbz_fwd', `#!asm
+cbz x0, done
+mov x0, #1
+ret
+done:
+mov x0, #0
+ret
+`);
+
+show('logic_n', `#!asm
+bic x0, x1, x2
+bic w3, w4, w5, lsl #3
+orn x6, x7, x8, lsl #4
+eon w9, w10, w11
+`);
+
+show('extends', `#!asm
+sxtb w0, w1
+sxth x2, w3
+sxtw x4, w5
+uxtb w6, w7
+uxth x8, w9
+`);
+
 // `<name>` callback: address is host-specific, so only assert it encoded.
 fun cb(a)
   result = a + 1;
@@ -240,14 +299,16 @@ for bad in ['ldr x0, [x1, #0x8000]', 'movz x0, #0x10000', 'stp x0, x1, [sp, #520
             'ldrb w0, [x1, #4096]', 'ldr x0, [x1, #7]', 'add x0, x1, #12345',
             'add x0, x1, #0x1000000', 'ldr x0, [x1, x2, lsl #2]',
             'ldr x0, [x1, w2]', 'ldr x0, [x1, x2, sxtw]',
-            'orr w0, w1, w2, lsl #40', 'add w0, w1, w2, lsl #32'] do
+            'orr w0, w1, w2, lsl #40', 'add w0, w1, w2, lsl #32',
+            'lsl x0, x1, #64', 'ror w0, w1, #32', 'lsl x0, w1, #3',
+            'cbz x0, #0x100000'] do
   try
     enc.Compile('#!asm' & 10.toChar() & bad);
   except
     rejected += 1;
   end try;
 end do;
-?. 'range checks rejected: ' & rejected & '/12';
+?. 'range checks rejected: ' & rejected & '/16';
 
 // Live execution only where the backend can run.
 if cpu = 'arch64' then
@@ -263,6 +324,28 @@ ret
   dbl.Delete();
 else
   ?. 'exec: skip (cpu=' & cpu & ')';
+end if;
+
+// New arithmetic/shift/branch forms, executed end to end on aarch64.
+if cpu = 'arch64' then
+  var ops = Assembly('i:i', `#!asm
+cbz x0, zero
+lsl x0, x0, #1
+mov x1, #3
+mul x0, x0, x1
+ret
+zero:
+mov x0, #7
+ret
+`);
+  ops.Load();
+  var a = ops.Run(3);
+  var b = ops.Run(0);
+  ops.Delete();
+  if a <> 18 or b <> 7 then raise 'lib-asm-a64: new instruction exec failed'; end if;
+  ?. 'exec ops: ' & a & '/' & b;
+else
+  ?. 'exec ops: skip (cpu=' & cpu & ')';
 end if;
 
 ?. 'ok';

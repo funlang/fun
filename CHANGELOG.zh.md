@@ -27,6 +27,12 @@
   期望外拒收、空输出、全拒收都会失败。现有用例在 Apple as 与 GNU binutils
   2.42 下结果一致。
 
+- aarch64 后端补上第一批整数指令：`mul`/`madd`/`msub`/`mneg`/`smulh`/
+  `umulh`/`sdiv`/`udiv`，寄存器与立即数 `lsl`/`lsr`/`asr`/`ror`，
+  `cbz`/`cbnz`，`bic`/`orn`/`eon`，以及 `sxtb`/`sxth`/`sxtw`/`uxtb`/`uxth`。
+  立即数移位走 UBFM/SBFM/EXTR 别名，`cbz`/`cbnz` 复用标签 fixup；
+  新形态已经与 Apple as 和 GNU binutils 2.42 逐字节比对。
+
 ## [9.5.8] - 2026-11-29
 
 - 新增 `smtp`：发信客户端。`smtp.open(host, port, opts)` 建立会话（EHLO、经
