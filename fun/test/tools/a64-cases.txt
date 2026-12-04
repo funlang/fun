@@ -145,3 +145,74 @@ b.al #0
 mov wsp, w0
 csel x0, x1, x2, ne
 csel x0, x1, x2, hi
+mul x0, x1, x2
+mul w0, w1, w2
+madd x0, x1, x2, x3
+madd w4, w5, w6, w7
+msub x8, x9, x10, x11
+msub w12, w13, w14, w15
+mneg x16, x17, x18
+mneg w19, w20, w21
+smulh x22, x23, x24
+umulh x25, x26, x27
+sdiv x28, x29, x30
+sdiv w0, w1, w2
+udiv x3, x4, x5
+udiv w6, w7, w8
+lsl x0, x1, x2
+lsl w3, w4, w5
+lsr x6, x7, x8
+lsr w9, w10, w11
+asr x12, x13, x14
+asr w15, w16, w17
+ror x18, x19, x20
+ror w21, w22, w23
+lsl x0, x1, #0
+lsl x2, x3, #3
+lsl x4, x5, #63
+lsl w6, w7, #0
+lsl w8, w9, #31
+lsr x10, x11, #0
+lsr x12, x13, #63
+lsr w14, w15, #31
+asr x16, x17, #0
+asr x18, x19, #63
+asr w20, w21, #31
+ror x22, x23, #0
+ror x24, x25, #3
+ror x26, x27, #63
+ror w28, w29, #0
+ror w30, w0, #31
+bic x0, x1, x2
+bic w3, w4, w5
+bic x6, x7, x8, lsl #3
+bic w9, w10, w11, lsl #2
+orn x12, x13, x14
+orn w15, w16, w17
+orn x18, x19, x20, lsl #4
+orn w21, w22, w23, lsl #1
+eon x24, x25, x26
+eon w27, w28, w29
+eon x30, x0, x1, lsl #5
+eon w2, w3, w4, lsl #6
+sxtb w0, w1
+sxtb x2, w3
+sxth w4, w5
+sxth x6, w7
+sxtw x8, w9
+uxtb w10, w11
+uxtb x12, w13
+uxth w14, w15
+uxth x16, w17
+cbz x0, #8
+cbz w1, #-4
+cbnz x2, #16
+cbnz w3, #0
+loop1: cbz x4, loop1
+loop2: cbnz w5, loop2
+loop3: cbz w6, loop3
+loop4: cbnz x7, loop4
+lsr w14, w15, #0
+asr w20, w21, #0
+cbz x30, #-1048576
+cbnz w29, #1048572
