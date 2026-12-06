@@ -27,6 +27,13 @@
   失败即报错，`none` 关闭该层，`FUN_JSBOX_BWRAP` / `FUN_JSBOX_ISOLATION`
   可覆盖发现逻辑。ROADMAP S-10 的 bubblewrap 部分关闭；nsjail 仍待做。
 
+- CI 在每个 PR 上运行 aarch64 编码器差分：`linux-x64-modern` 安装 GNU
+  `binutils-aarch64-linux-gnu`，用 `aarch64-linux-gnu-as`/`objdump` 汇编；
+  `macos-arm64` 使用 Apple `as -arch arm64` 与 `otool -t`。两边都强制
+  `A64_BACKEND`，缺工具链即失败而不是 SKIP；任何字节不一致或期望外的汇编器
+  拒收都会让回归门禁变红。步骤复用各矩阵项已有的 `funcmd`，不新增 job、
+  checkout 或构建。
+
 - `process.run` 新增 `tree: true`：超时或输出超限时终止整棵进程树。Unix 把子
   进程放进独立进程组并给该组发信号；Windows 先挂起创建，加入带
   `KILL_ON_JOB_CLOSE` 的 Job Object，再恢复运行，后代无法在挂接前逃逸。默认

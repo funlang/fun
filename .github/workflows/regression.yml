@@ -30,6 +30,13 @@
 # fun/test/expected/<platform>/ snapshots; see fun/test/run-linux-regression.sh
 # and art/notes/macos-port.md.
 #
+# The aarch64 assembly backend is byte-checked against an independent
+# assembler on every PR, not just against its self-generated snapshot:
+# linux-x64-modern installs GNU binutils-aarch64-linux-gnu and uses the cross
+# `as`/`objdump`, while macos-arm64 uses Apple `as -arch arm64` + `otool -t`.
+# Both steps reuse the funcmd and toolchain already present in those matrix
+# entries, so they add no runner, checkout, or build.
+#
 # Manual run: Actions -> regression -> Run workflow. Tick "safe_only" to run
 # just the linux-safe job (strict + readonly). Push, pull_request and a normal
 # manual run execute every job, including linux-safe.
@@ -448,6 +455,49 @@ jobs:
             fi
             grep -E 'funcmd-mt' "$mt_log" || true
           fi
+
+      # The a64 encoder's expected snapshot is generated from the encoder
+      # itself, so it cannot catch a table entry that was wrong from the
+      # start. Compare the emitted bytes with an independent assembler on both
+      # sides of the toolchain divide. The script exits 2 when the requested
+      # backend is missing and non-zero on any mismatch or unexpected
+      # assembler rejection, so a skip cannot masquerade as a pass here.
+      - name: Install GNU aarch64 binutils
+        if: matrix.name == 'linux-x64-modern'
+        timeout-minutes: 5
+        run: |
+          set -e
+          if command -v aarch64-linux-gnu-as >/dev/null 2>&1 \
+             && command -v aarch64-linux-gnu-objdump >/dev/null 2>&1; then
+            echo "GNU aarch64 binutils already installed"
+          else
+            # Retry once after refreshing the index, mirroring the ODBC step.
+            if ! sudo apt-get install -y --no-install-recommends \
+              -o Acquire::Retries=2 \
+              -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 \
+              binutils-aarch64-linux-gnu; then
+              sudo apt-get update -o Acquire::Retries=2 \
+                -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20
+              sudo apt-get install -y --no-install-recommends \
+                -o Acquire::Retries=2 \
+                -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 \
+                binutils-aarch64-linux-gnu
+            fi
+          fi
+          aarch64-linux-gnu-as --version | head -n 1
+          aarch64-linux-gnu-objdump --version | head -n 1
+
+      - name: AArch64 differential (Apple as/otool)
+        if: matrix.name == 'macos-arm64'
+        env:
+          A64_BACKEND: apple
+        run: sh fun/test/tools/asm-a64-diff.sh
+
+      - name: AArch64 differential (GNU cross binutils)
+        if: matrix.name == 'linux-x64-modern'
+        env:
+          A64_BACKEND: gnu
+        run: sh fun/test/tools/asm-a64-diff.sh
 
       - name: Verify libtcc (macOS)
         if: runner.os == 'macOS'
