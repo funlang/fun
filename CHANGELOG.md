@@ -6,6 +6,14 @@ This project records notable changes in the style of [Keep a Changelog](https://
 
 ## [Unreleased]
 
+- Windows `process.run` now uses the wide-character process and file APIs.
+  `CreateProcessW`, `CreateFileW`, `GetTempPathW`, `GetTempFileNameW` and
+  `DeleteFileW` receive UTF-16LE built from the Fun string, and `cwd` plus
+  temporary paths are converted the same way, so non-ASCII command lines and
+  paths no longer depend on the active ANSI code page. Arguments keep the
+  existing quoting rules. The stdin temporary file is unchanged. Windows CI
+  remains the acceptance run for this change.
+
 - `lib-jsbox` can run the worker inside bubblewrap on Linux. The new
   `isolation` option defaults to `auto`: the worker gets private network, PID,
   IPC, UTS and cgroup namespaces plus a read-only root (`--unshare-all

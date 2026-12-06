@@ -6,6 +6,12 @@
 
 ## [Unreleased]
 
+- Windows `process.run` 改用宽字符进程与文件 API。`CreateProcessW`、
+  `CreateFileW`、`GetTempPathW`、`GetTempFileNameW`、`DeleteFileW` 接收由
+  Fun 字符串转换出的 UTF-16LE，`cwd` 和临时路径同样转换，非 ASCII 命令行与
+  路径不再依赖当前 ANSI 代码页；参数转义规则不变。stdin 临时文件保持不变。
+  该改动仍以 Windows CI 为验收。
+
 - `lib-jsbox` 在 Linux 可经 bubblewrap 运行 worker。新增 `isolation` 选项，
   默认 `auto`：worker 获得独立网络、PID、IPC、UTS、cgroup 命名空间和只读根
   （`--unshare-all --ro-bind / /`）；bubblewrap 或用户命名空间不可用时，每个

@@ -649,8 +649,9 @@ Job 分配，`tree` 为 `false`，此时只终止直接子进程。设置 `outpu
 stderr 共用同一字节预算，超限会终止直接子进程并置 `outputExceeded = true`、
 `ok = false`。需要 shell 语法时显式调用
 `sh -c` / `cmd /c`。`process.run` 需要启用 FFI
-的构建。Windows v1 的 stdin 用临时文件承载（Unix 用管道），且 `CreateProcessA`
-的 ANSI 路径不能可靠处理非 ASCII 命令行/路径；32 位 Unicode/Delphi 仍需人工验证。
+的构建。Windows v1 的 stdin 用临时文件承载（Unix 用管道）。命令、参数、`cwd`
+和临时路径经 UTF-8 转 UTF-16 后走宽字符 `CreateProcessW`/`CreateFileW`，
+非 ASCII 值可以保留；32 位 Unicode/Delphi 仍需人工验证。
 如果直接子进程退出后孙进程仍持有 stdout/stderr，v1 可能在短暂宽限期后停止读取，
 迟到输出可能丢失。
 

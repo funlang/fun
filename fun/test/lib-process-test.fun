@@ -114,6 +114,34 @@ except
 end try;
 ?. bad;
 
+// Windows wide command lines: UTF-8 input becomes UTF-16LE plus NUL.
+_pHost();
+if not _pState.isUnicode then
+  var w = _pUtf16('a');
+  ?. w.length() = 4;
+  ?. w.toByte(0) = 0x61;
+  ?. w.toByte(1) = 0;
+  ?. w.toByte(2) = 0;
+  ?. w.toByte(3) = 0;
+
+  w = _pUtf16('中');                  // U+4E2D
+  ?. w.length() = 4;
+  ?. w.toByte(0) = 0x2D;
+  ?. w.toByte(1) = 0x4E;
+
+  w = _pUtf16('\xF0\x9F\x98\x80'.escape());   // U+1F600 -> D83D DE00
+  ?. w.length() = 6;
+  ?. w.toByte(0) = 0x3D;
+  ?. w.toByte(1) = 0xD8;
+  ?. w.toByte(2) = 0x00;
+  ?. w.toByte(3) = 0xDE;
+
+  w = _pUtf16('a' & 0xFF.toChar() & 'b');    // invalid byte -> U+FFFD
+  ?. w.length() = 8;
+  ?. w.toByte(2) = 0xFD;
+  ?. w.toByte(3) = 0xFF;
+end if;
+
 // a failed start does not break the next run
 if win then
   r = process.run('cmd.exe', ['/d', '/c', 'echo ok']);

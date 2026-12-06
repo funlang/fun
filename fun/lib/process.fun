@@ -88,7 +88,7 @@ fun _pBind()
     if _pState.isWindows then
       _pState.createPipe = 'kernel32'.getapi('CreatePipe', 'iiii:i');
       _pState.setHandleInfo = 'kernel32'.getapi('SetHandleInformation', 'iii:i');
-      _pState.createProcess = 'kernel32'.getapi('CreateProcessA', 'iaiiiiiiii:i');
+      _pState.createProcess = 'kernel32'.getapi('CreateProcessW', 'iiiiiiiiii:i');
       _pState.peek = 'kernel32'.getapi('PeekNamedPipe', 'iiiiii:i');
       _pState.readFile = 'kernel32'.getapi('ReadFile', 'iiiiv:i');
       _pState.writeFile = 'kernel32'.getapi('WriteFile', 'iiiiv:i');
@@ -98,11 +98,11 @@ fun _pBind()
       _pState.closeHandle = 'kernel32'.getapi('CloseHandle', 'i:i');
       _pState.getLastError = 'kernel32'.getapi('GetLastError', ':i');
       _pState.getTick = 'kernel32'.getapi('GetTickCount', ':i');
-      _pState.getTempPath = 'kernel32'.getapi('GetTempPathA', 'ii:i');
-      _pState.getTempName = 'kernel32'.getapi('GetTempFileNameA', 'iiii:i');
-      _pState.createFile = 'kernel32'.getapi('CreateFileA', 'iiiiiii:p');
+      _pState.getTempPath = 'kernel32'.getapi('GetTempPathW', 'ii:i');
+      _pState.getTempName = 'kernel32'.getapi('GetTempFileNameW', 'iiii:i');
+      _pState.createFile = 'kernel32'.getapi('CreateFileW', 'iiiiiii:p');
       _pState.setFilePointer = 'kernel32'.getapi('SetFilePointer', 'iiii:i');
-      _pState.deleteFile = 'kernel32'.getapi('DeleteFileA', 'i:i');
+      _pState.deleteFile = 'kernel32'.getapi('DeleteFileW', 'i:i');
       _pState.createJob = 'kernel32'.getapi('CreateJobObjectA', 'ii:p');
       _pState.setJobInfo = 'kernel32'.getapi('SetInformationJobObject', 'iiii:i');
       _pState.assignJob = 'kernel32'.getapi('AssignProcessToJobObject', 'ii:i');
@@ -204,6 +204,78 @@ fun _pWrite32(buf, at, v)
   buf.fromByte(at + 1, (v >> 8) bit and 0xff);
   buf.fromByte(at + 2, (v >> 16) bit and 0xff);
   buf.fromByte(at + 3, (v >> 24) bit and 0xff);
+end fun;
+
+fun _pWrite16(buf, at, v)
+  buf.fromByte(at, v bit and 0xff);
+  buf.fromByte(at + 1, (v >> 8) bit and 0xff);
+end fun;
+
+// Windows wide APIs take UTF-16LE with a terminating NUL. On an Ansi Fun
+// build the source string is UTF-8, so decode it; on a Unicode build the
+// string already holds UTF-16 code units and can be copied directly.
+// Invalid or truncated sequences become U+FFFD instead of raising: a command
+// name that cannot be encoded should fail in CreateProcessW, not in a helper.
+fun _pUtf16(s)
+  var n = s.length();
+  var cap = n * 4 + 8;                 // bytes needed at most (ASCII: 2n + NUL)
+  var buf = 0.toChar().x(cap);
+  var o = 0;
+  if _pState.isUnicode then
+    for i = 0 to n - 1 do
+      _pWrite16(buf, o, s.toByte(i));
+      o += 2;
+    end do;
+  else
+    var i = 0;
+    while i < n do
+      var b = s.toByte(i);
+      var cp = 0;
+      var need = 0;
+      if b < 0x80 then
+        cp = b; i += 1;
+      elsif b >= 0xC2 and b <= 0xDF then
+        cp = b bit and 0x1F; need = 1; i += 1;
+      elsif b >= 0xE0 and b <= 0xEF then
+        cp = b bit and 0x0F; need = 2; i += 1;
+      elsif b >= 0xF0 and b <= 0xF4 then
+        cp = b bit and 0x07; need = 3; i += 1;
+      else
+        cp = 0xFFFD; i += 1;
+      end if;
+      var ok = need > 0;
+      var k = 0;
+      while ok and k < need do
+        if i >= n then
+          ok = false;
+        else
+          var b2 = s.toByte(i);
+          if b2 < 0x80 or b2 > 0xBF then
+            ok = false;
+          else
+            cp = (cp << 6) bit or (b2 bit and 0x3F);
+            i += 1; k += 1;
+          end if;
+        end if;
+      end do;
+      if (need > 0 and not ok) or cp > 0x10FFFF or
+         (cp >= 0xD800 and cp <= 0xDFFF) then
+        cp = 0xFFFD;
+      end if;
+      if cp < 0x10000 then
+        _pWrite16(buf, o, cp);
+        o += 2;
+      else
+        cp -= 0x10000;
+        _pWrite16(buf, o, 0xD800 bit or (cp >> 10));
+        _pWrite16(buf, o + 2, 0xDC00 bit or (cp bit and 0x3FF));
+        o += 4;
+      end if;
+    end do;
+  end if;
+  _pWrite16(buf, o, 0);
+  o += 2;
+  result = _pBytesToString(buf, o);
 end fun;
 
 fun _pWritePtr(buf, at, v)
@@ -856,13 +928,13 @@ end fun;
 // Windows anonymous pipes have no non-blocking write. Use a temporary file
 // for stdin so large input cannot block the single-threaded pump.
 fun _pWinStdinFile(input)
-  var tp = 0.toChar().x(260);
+  var tp = 0.toChar().x(520);          // 260 UTF-16 code units (520 bytes)
   var n = _pState.getTempPath(260, tp.toNum(-1));
   if n = 0 or n >= 260 then
     raise 'process: temp path failed (' & _pWinErrText(_pState.getLastError()) & ')';
   end if;
-  var fn = 0.toChar().x(260);
-  var pfx = _pByteData('fun') & 0.toChar();
+  var fn = 0.toChar().x(520);          // 260 UTF-16 code units (520 bytes)
+  var pfx = _pUtf16('fun');
   if _pState.getTempName(tp.toNum(-1), pfx.toNum(-1), 0, fn.toNum(-1)) = 0 then
     raise 'process: temp file failed (' & _pWinErrText(_pState.getLastError()) & ')';
   end if;
@@ -1152,17 +1224,18 @@ fun _pRunWin(name, args, opts)
 
   var si = _pWinStartup(fin, pout[1], perr[1]);
   var pi = _pWinProcInfo();
-  var cmd = _pWinCmd(name, args);
+  var cmd = _pUtf16(_pWinCmd(name, args));
   var cd = 0;
   var cdbuf = '';
   if cwd <> nil and cwd <> '' then
-    cdbuf = _pByteData(cwd) & 0.toChar();
+    cdbuf = _pUtf16(cwd);
     cd = cdbuf.toNum(-1);
   end if;
   // CREATE_SUSPENDED keeps the child from spawning before the job is assigned.
   var flags = 0;
   if tree then flags = 4; end if;
-  var ok = _pState.createProcess(0, cmd, 0, 0, 1, flags, 0, cd, si.toNum(-1), pi.toNum(-1));
+  var ok = _pState.createProcess(0, cmd.toNum(-1), 0, 0, 1, flags, 0, cd,
+                                 si.toNum(-1), pi.toNum(-1));
   if ok = 0 then
     var e = _pState.getLastError();
     _pWinClose(fin);

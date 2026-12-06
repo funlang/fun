@@ -739,9 +739,10 @@ delivery is unchanged. If the host forbids nested job assignment, `tree` is
 stderr share one byte budget; exceeding it terminates the direct child and
 sets `outputExceeded = true` and `ok = false`. Use `sh -c` / `cmd /c` explicitly
 when shell syntax is required. `process.run` needs an FFI-enabled build. On Windows
-v1 stdin is backed by a temporary file (Unix uses a pipe), and the ANSI
-`CreateProcessA` path does not reliably handle non-ASCII command lines or paths;
-the 32-bit Unicode/Delphi path remains manual. If a descendant keeps
+v1 stdin is backed by a temporary file (Unix uses a pipe). Commands, arguments,
+`cwd`, and temporary paths go through the wide `CreateProcessW`/`CreateFileW`
+APIs after UTF-8 to UTF-16 conversion, so non-ASCII values are preserved; the
+32-bit Unicode/Delphi path remains manual. If a descendant keeps
 stdout/stderr open after the direct child exits, v1 may stop reading after a
 short grace period, so late descendant output can be lost.
 

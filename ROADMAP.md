@@ -40,7 +40,7 @@
 | S-03 | `#!fun` 经 tcc 编译 | DEFERRED | P2 | 先做数值/字符串/函数/控制流子集，再做模块导入 | `art/notes/todo.md` |
 | S-05 | create-fun-app 脚手架 | OPEN | P3 | Fun 后端 + z-data 前端 + 一体发布 | `art/notes/todo.md` |
 | S-07 | funcally AI agent | OPEN | P3 | 基于沙箱、CLI、HTTP 的 agent | `art/notes/todo.md` |
-| S-13 | Windows Unicode 子进程命令行 | OPEN | P3 | 命令行走宽字符并正确转义（S-09 剩余） | `docs/standard-library.zh.md` 的子进程一节 |
+| S-13 | Windows Unicode 子进程命令行 | OPEN | P3 | 已改为 `CreateProcessW`/`CreateFileW` + UTF-8→UTF-16，命令、参数、`cwd`、临时路径覆盖；待 Windows CI 与非 ASCII 实测 | `fun/lib/process.fun`、`docs/standard-library.zh.md` 的子进程一节 |
 
 ## 4. 技术债台账
 
