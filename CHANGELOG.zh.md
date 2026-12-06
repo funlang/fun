@@ -56,6 +56,14 @@
   立即数移位走 UBFM/SBFM/EXTR 别名，`cbz`/`cbnz` 复用标签 fixup；
   新形态已经与 Apple as 和 GNU binutils 2.42 逐字节比对。
 
+- aarch64 后端补上第二批整数指令：位域别名
+  `ubfx`/`sbfx`/`bfi`/`bfxil`/`ubfiz`/`sbfiz`，测试位跳转 `tbz`/`tbnz`，
+  非对齐访存（`ldur`/`stur` 系列），独占与有序访问
+  （`ldxr`/`ldaxr`/`stxr`/`stlxr`/`ldar`/`stlr`），单源操作
+  （`clz`/`rbit`/`rev`/`rev16`/`rev32`），条件选择别名与显式形式，以及
+  `ccmp`/`ccmn`。位域立即数按寄存器宽度计算，`tbz`/`tbnz` 复用标签 fixup；
+  新形态已经与 Apple as 和 GNU binutils 2.42 逐字节比对。
+
 ## [9.5.8] - 2026-11-29
 
 - 新增 `smtp`：发信客户端。`smtp.open(host, port, opts)` 建立会话（EHLO、经

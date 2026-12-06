@@ -270,6 +270,93 @@ uxtb w6, w7
 uxth x8, w9
 `);
 
+show('bitfield', `#!asm
+ubfx x0, x1, #4, #8
+ubfx w2, w3, #0, #32
+sbfx x4, x5, #8, #16
+bfi x6, x7, #4, #8
+bfi w8, w9, #0, #1
+bfxil x10, x11, #8, #16
+ubfiz x12, x13, #4, #8
+sbfiz w14, w15, #3, #5
+`);
+
+show('testbit', `#!asm
+tbz x0, #3, #8
+tbnz w1, #31, #-4
+tbz x2, #63, #-4
+tbnz x3, #32, #8
+`);
+
+show('unscaled', `#!asm
+ldur x0, [x1, #-8]
+ldur w2, [x3, #255]
+stur x4, [x5, #-256]
+stur w6, [x7, #7]
+ldurb w8, [x9, #-1]
+ldurh w10, [x11, #2]
+sturb w12, [x13, #3]
+sturh w14, [x15, #4]
+ldursb x16, [x17, #-5]
+ldursh w18, [x19, #6]
+ldursw x20, [x21, #-4]
+`);
+
+show('exclusive', `#!asm
+ldxr w0, [x1]
+ldxr x2, [x3]
+ldaxr w4, [x5]
+ldaxr x6, [x7]
+stxr w8, w9, [x10]
+stxr w11, x12, [x13]
+stlxr w14, w15, [x16]
+stlxr w17, x18, [x19]
+ldar w20, [x21]
+stlr x22, [x23]
+`);
+
+show('onesource', `#!asm
+clz w0, w1
+clz x2, x3
+rbit w4, w5
+rbit x6, x7
+rev w8, w9
+rev x10, x11
+rev16 w12, w13
+rev16 x14, x15
+rev32 x16, x17
+`);
+
+show('csel_alias', `#!asm
+cset w0, eq
+cset x1, ne
+csetm w2, lt
+csetm x3, ge
+cinc w4, w5, eq
+cinc x6, x7, ne
+cinv w8, w9, lt
+cinv x10, x11, ge
+cneg w12, w13, eq
+cneg x14, x15, ne
+csinc w16, w17, w18, hi
+csinc x19, x20, x21, ls
+csinv w22, w23, w24, mi
+csinv x25, x26, x27, pl
+csneg w28, w29, w30, vs
+csneg x0, x1, x2, vc
+`);
+
+show('ccmp', `#!asm
+ccmp w0, w1, #0, eq
+ccmp x2, x3, #15, ne
+ccmn w4, w5, #3, lt
+ccmn x6, x7, #12, ge
+ccmp w8, #5, #0, eq
+ccmp x9, #31, #15, ne
+ccmn w10, #0, #3, lt
+ccmn x11, #1, #12, ge
+`);
+
 // `<name>` callback: address is host-specific, so only assert it encoded.
 fun cb(a)
   result = a + 1;
@@ -301,14 +388,16 @@ for bad in ['ldr x0, [x1, #0x8000]', 'movz x0, #0x10000', 'stp x0, x1, [sp, #520
             'ldr x0, [x1, w2]', 'ldr x0, [x1, x2, sxtw]',
             'orr w0, w1, w2, lsl #40', 'add w0, w1, w2, lsl #32',
             'lsl x0, x1, #64', 'ror w0, w1, #32', 'lsl x0, w1, #3',
-            'cbz x0, #0x100000'] do
+            'cbz x0, #0x100000', 'ubfx x0, x1, #60, #8',
+            'bfi w2, w3, #32, #1', 'tbz x0, #64, #0',
+            'tbz w1, #32, #0'] do
   try
     enc.Compile('#!asm' & 10.toChar() & bad);
   except
     rejected += 1;
   end try;
 end do;
-?. 'range checks rejected: ' & rejected & '/16';
+?. 'range checks rejected: ' & rejected & '/20';
 
 // Live execution only where the backend can run.
 if cpu = 'arch64' then
@@ -344,8 +433,27 @@ ret
   ops.Delete();
   if a <> 18 or b <> 7 then raise 'lib-asm-a64: new instruction exec failed'; end if;
   ?. 'exec ops: ' & a & '/' & b;
+  var b2 = Assembly('i:i', `#!asm
+mov x1, x0
+bfi x1, x0, #8, #8
+ubfx x0, x1, #8, #8
+lsl x1, x1, #0
+clz x2, x1
+tbz x2, #5, zero
+mov x0, x2
+ret
+zero:
+mov x0, #0
+ret
+`);
+  b2.Load();
+  var c = b2.Run(0xAB);
+  b2.Delete();
+  if c <> 48 then raise 'lib-asm-a64: batch 2 exec failed'; end if;
+  ?. 'exec b2: ' & c;
 else
   ?. 'exec ops: skip (cpu=' & cpu & ')';
+  ?. 'exec b2: skip (cpu=' & cpu & ')';
 end if;
 
 ?. 'ok';

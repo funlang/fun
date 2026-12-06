@@ -68,6 +68,16 @@ This project records notable changes in the style of [Keep a Changelog](https://
   aliases, and `cbz`/`cbnz` reuse the label fixup pass. The new forms are
   byte-checked against both Apple as and GNU binutils 2.42.
 
+- The aarch64 backend gains a second integer batch: bitfield aliases
+  `ubfx`/`sbfx`/`bfi`/`bfxil`/`ubfiz`/`sbfiz`, test-bit branches
+  `tbz`/`tbnz`, unaligned loads and stores (`ldur`/`stur` families),
+  exclusive and ordered accesses (`ldxr`/`ldaxr`/`stxr`/`stlxr`/`ldar`/
+  `stlr`), one-source operations (`clz`/`rbit`/`rev`/`rev16`/`rev32`),
+  conditional select aliases and explicit forms, and `ccmp`/`ccmn`.
+  Bitfield immediates are computed from the register width, and `tbz`/`tbnz`
+  reuse the label fixup pass. All new forms are byte-checked against Apple as
+  and GNU binutils 2.42.
+
 ## [9.5.8] - 2026-11-29
 
 - `smtp` adds a mail-sending client: `smtp.open(host, port, opts)` builds a

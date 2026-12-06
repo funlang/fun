@@ -45,6 +45,10 @@
 //   L<i>              logical (bitmask) immediate of operand i, N:immr:imms
 //                     at bits 22..10, computed by _a64_logical
 //   q<i>              ADD/SUB imm12 with automatic lsl#12 split
+//   A/C/E/F<i>@b      bitfield lsb/width: A immr / C imms for ubfx/sbfx/bfxil,
+//                     E immr / F imms for bfi/ubfiz/sbfiz
+//   T<i>              tbz/tbnz bit number split into b5:b40
+//   X<i>@b            inverted condition (cond ^ 1) for cset/cinc/...
 //
 // Operand shapes: x/w = 64/32-bit register (sp/xzr map to 31), # = immediate,
 // lsl/lsr/asr/ror = shift, c = condition, L = label, [x], [x#], [x#]!, [x+x],
@@ -316,6 +320,63 @@ fun _a64_slot(w, slot, ops)
     if set then return w bit or (1 << zb); end if;
     return w;
   end if;
+  // Bitfield aliases. A/E carry immr (i = lsb), C/F carry imms (i = width);
+  // both need the other immediate for validation, so the slot index picks the
+  // operand that field owns and the neighbour supplies the other.
+  if typ = 'A' or typ = 'C' or typ = 'E' or typ = 'F' then
+    var bm = slot.match(/^([ACEF])(\d++)@(\d++)$/);
+    if bm.@@() = '' then raise 'bad bitfield slot: $slot'.eval(); end if;
+    var mode = bm.@(1);
+    var bi = bm.@(2).toNum();
+    var bb = bm.@(3).toNum();
+    var ds = 32;
+    if ops[0].typ = 'x' then ds = 64; end if;
+    var lsb = 0;
+    var width = 0;
+    if mode = 'A' or mode = 'E' then
+      lsb = ops[bi].num;
+      width = ops[bi+1].num;
+    else
+      width = ops[bi].num;
+      lsb = ops[bi-1].num;
+    end if;
+    if lsb < 0 or width < 1 or lsb + width > ds then
+      raise 'bitfield lsb/width out of range for this register size: $slot'.eval();
+    end if;
+    var bv = 0;
+    if mode = 'A' then
+      bv = lsb;
+    elsif mode = 'C' then
+      bv = lsb + width - 1;
+    elsif mode = 'E' then
+      bv = (ds - lsb) mod ds;
+    else
+      bv = width - 1;
+    end if;
+    return w bit or (bv << bb);
+  end if;
+  // Test-bit branch: split the bit number into b5 (bit 31) and b40 (bits
+  // 23..19). The table key already selected tbz/tbnz and the register width.
+  if typ = 'T' then
+    var tm = slot.match(/^T(\d++)$/);
+    if tm.@@() = '' then raise 'bad test-bit slot: $slot'.eval(); end if;
+    var tb = ops[tm.@(1).toNum()].num;
+    var tds = 32;
+    if ops[0].typ = 'x' then tds = 64; end if;
+    if tb < 0 or tb >= tds then
+      raise 'test bit out of range for this register size: $slot'.eval();
+    end if;
+    return w bit or (((tb >> 5) bit and 1) << 31)
+                 bit or ((tb bit and 31) << 19);
+  end if;
+  // Inverted condition for cset/csetm/cinc/cinv/cneg: cond ^ 1.
+  if typ = 'X' then
+    var xm = slot.match(/^X(\d++)@(\d++)$/);
+    if xm.@@() = '' then raise 'bad inverted-condition slot: $slot'.eval(); end if;
+    var cv = ops[xm.@(1).toNum()].num;
+    if cv < 0 or cv > 15 then raise 'condition out of range: $slot'.eval(); end if;
+    return w bit or ((cv bit xor 1) << xm.@(2).toNum());
+  end if;
   var m = slot.match(/^([rvobmshkYD])(\d++)@(\d++)(?::(\d++))?(?::(\d++))?$/);
   if m.@@() = '' then raise 'bad slot: $slot'.eval(); end if;
   var op = m.@(1);
@@ -512,6 +573,7 @@ fun _a64_branch_info(mn)
   if mn = 'b' or mn = 'bl' then return [ bpos: 0, wid: 26, idx: 0 ]; end if;
   if mn.substr(0, 2) = 'b.' then return [ bpos: 5, wid: 19, idx: 0 ]; end if;
   if mn = 'cbz' or mn = 'cbnz' then return [ bpos: 5, wid: 19, idx: 1 ]; end if;
+  if mn = 'tbz' or mn = 'tbnz' then return [ bpos: 5, wid: 14, idx: 2 ]; end if;
   result = nil;
 end fun;
 
