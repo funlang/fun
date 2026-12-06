@@ -209,7 +209,11 @@ if not _pState.isUnicode then
   ?. w.toByte(2) = 0x00;
   ?. w.toByte(3) = 0xDE;
 
-  w = _pUtf16('a' & 0xFF.toChar() & 'b');    // invalid byte -> U+FFFD
+  var raw = 0.toChar().x(3);                 // invalid byte -> U+FFFD
+  raw.fromByte(0, 0x61);
+  raw.fromByte(1, 0xFF);
+  raw.fromByte(2, 0x62);
+  w = _pUtf16(raw);
   ?. w.length() = 8;
   ?. w.toByte(2) = 0xFD;
   ?. w.toByte(3) = 0xFF;

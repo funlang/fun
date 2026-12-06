@@ -252,7 +252,7 @@ exit /b 0
 :showdiff
 set /a dn=0
 set "DIFFMSG="
-for /f "usebackq delims=" %%D in (`fc "%~1" "%~2" 2^>^&1`) do (
+for /f "usebackq delims=" %%D in (`fc /n "%~1" "%~2" 2^>^&1`) do (
   set /a dn+=1
   if !dn! leq 20 echo     ^| %%D
   if !dn! leq 8 set "DIFFMSG=!DIFFMSG! %%D"
