@@ -35,6 +35,15 @@ This project records notable changes in the style of [Keep a Changelog](https://
   `FUN_JSBOX_BWRAP` / `FUN_JSBOX_ISOLATION` override discovery. This closes
   ROADMAP S-10 for bubblewrap; nsjail remains future work.
 
+- CI now runs the aarch64 encoder differential on every PR. The
+  `linux-x64-modern` job installs GNU `binutils-aarch64-linux-gnu` and
+  assembles with `aarch64-linux-gnu-as`/`objdump`; the `macos-arm64` job uses
+  Apple `as -arch arm64` and `otool -t`. Both force `A64_BACKEND`, so a
+  missing toolchain fails instead of skipping, and any byte mismatch or
+  unexpected assembler rejection fails the regression gate. The steps reuse
+  each matrix entry's existing `funcmd`, so no job, checkout, or build is
+  added.
+
 - `process.run` accepts `tree: true` to terminate the whole process tree on
   timeout or output overflow. Unix puts the child in its own process group and
   signals that group. Windows creates the child suspended, assigns it to a
