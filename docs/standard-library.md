@@ -734,7 +734,8 @@ threads and does not provide streaming or interactive stdio yet. Set
 process group and signals that group, and Windows creates the process
 suspended, assigns it to a Job Object with `KILL_ON_JOB_CLOSE`, then resumes
 it. The default (`false`) signals only the direct child, so terminal Ctrl-C
-delivery is unchanged. When `output` is set, stdout and
+delivery is unchanged. If the host forbids nested job assignment, `tree` is
+`false` and only the direct child is terminated. When `output` is set, stdout and
 stderr share one byte budget; exceeding it terminates the direct child and
 sets `outputExceeded = true` and `ok = false`. Use `sh -c` / `cmd /c` explicitly
 when shell syntax is required. `process.run` needs an FFI-enabled build. On Windows
