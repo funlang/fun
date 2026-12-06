@@ -31,7 +31,7 @@
 
 | ID | 事项 | 状态 | 优先级 | 验收 | 关联 |
 |---|---|---|---|---|---|
-| S-09 | 流式/交互式子进程 stdio | OPEN | P2 | 管道交给子进程并边跑边读写；进程树终止见 S-12，Windows Unicode 见 S-13 | `docs/standard-library.zh.md` 的子进程一节 |
+| S-09 | 流式/交互式子进程 stdio | OPEN | P2 | Unix `process.start` 句柄已交付（write/read/poll/wait/kill/close）；剩余 Windows 交互式 stdin（临时文件改为重叠命名管道或线程），Unicode 见 S-13 | `fun/lib/process.fun`、`docs/standard-library.zh.md` 的子进程一节 |
 
 ## 3. 以后 (LATER)
 

@@ -655,6 +655,18 @@ stderr 共用同一字节预算，超限会终止直接子进程并置 `outputEx
 如果直接子进程退出后孙进程仍持有 stdout/stderr，v1 可能在短暂宽限期后停止读取，
 迟到输出可能丢失。
 
+Unix 上可用 `process.start(name[, args[, opts]])` 拿到不等待退出的流式句柄；
+`opts` 只接受 `stdin`（初始数据）、`cwd`、`tree`。方法为 `pid()`、
+`write(s)`、`closeStdin()`、`read(n)`、`readErr(n)`、`poll(ms)`、
+`wait(timeout)`、`kill([tree])`、`close()`。`write` 把字节排入 stdin
+并写出管道当前能接收的部分；`poll(ms)` 先刷新 stdin，最多等 `ms` 毫秒，
+返回 `[stdout, stderr, exited]` 三个布尔值，表示此刻缓冲里是否有数据。
+`read`/`readErr` 非阻塞；无数据或已到 EOF 时返回 `''`，用 `poll().exited`
+区分。`wait(timeout)` 关闭 stdin，读到退出或超时，返回与 `process.run`
+相同结构的对象（含剩余 `stdout`/`stderr`）。`close()` 对仍在运行的子进程
+发送 SIGKILL 并回收，可重复调用。句柄不是线程安全的；Windows 因 stdin 仍是
+临时文件而拒绝 `process.start`。
+
 ## TOML
 
 TOML 文档沿用同一套 reader/writer 契约：

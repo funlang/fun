@@ -360,6 +360,26 @@ fun _pCheckOpts(opts)
   result = true;
 end fun;
 
+fun _pCheckStartOpts(opts)
+  if opts = nil then return; end if;
+  var bad = '';
+  var listish = false;
+  try
+    opts.@each((v, k){
+      if k = nil or k = '' then
+        listish = true;
+      elsif k <> 'stdin' and k <> 'cwd' and k <> 'tree' then
+        bad = k;
+      end if;
+    });
+  except
+    raise 'process: opts must be a set';
+  end try;
+  if listish then raise 'process: opts must be a set'; end if;
+  if bad <> '' then raise 'process: unknown option: ' & bad; end if;
+  result = true;
+end fun;
+
 fun _pUnixPipe()
   var buf = 0.toChar().x(8);
   if _pState.pipe(buf.toNum(-1)) <> 0 then
@@ -462,6 +482,7 @@ class _PUnix()
   var outBytes = 0;
   var outputExceeded = false;
   var tree = false;
+  var closeIn = false;
 
   fun appendCapped(s, isErr)
     if this.maxOut <= 0 then
@@ -502,7 +523,7 @@ class _PUnix()
     end loop;
   end fun;
 
-  fun writeStdin()
+  fun writeStdin(closeAtEnd)
     if this.inFd < 0 then return; end if;
     var write = _pState.write;
     while this.inPos < this.inData.length() do
@@ -518,8 +539,37 @@ class _PUnix()
       if n = 0 then raise 'process: write failed'; end if;
       this.inPos += n;
     end do;
-    _pUnixClose(this.inFd);
-    this.inFd = -1;
+    if this.inPos >= this.inData.length() then
+      this.inData = ''; this.inPos = 0;
+    end if;
+    if (closeAtEnd or this.closeIn) and this.inFd >= 0 then
+      _pUnixClose(this.inFd);
+      this.inFd = -1;
+    end if;
+  end fun;
+
+  fun take(isErr, n)
+    var s = this.outText;
+    if isErr then s = this.errText; end if;
+    var k = n;
+    if k > s.length() then k = s.length(); end if;
+    if k < 0 then k = 0; end if;
+    result = s.substr(0, k);
+    if isErr then this.errText = s.substr(k); else this.outText = s.substr(k); end if;
+  end fun;
+
+  fun readOut(n)
+    if n.eq(nil) then n = _P_CHUNK; end if;
+    if n < 0 then raise 'process: read size must be non-negative'; end if;
+    if this.outText.length() = 0 and this.outOpen then this.pumpOnce(0); end if;
+    result = this.take(false, n);
+  end fun;
+
+  fun readErr(n)
+    if n.eq(nil) then n = _P_CHUNK; end if;
+    if n < 0 then raise 'process: read size must be non-negative'; end if;
+    if this.errText.length() = 0 and this.errOpen then this.pumpOnce(0); end if;
+    result = this.take(true, n);
   end fun;
 
   fun pollFds()
@@ -540,12 +590,72 @@ class _PUnix()
     result = (_pDwordAt(buf, i * 8 + 4) >> 16) bit and 0xffff;
   end fun;
 
+  // One non-blocking pump iteration for a streaming handle: flush pending
+  // stdin, wait for readable stdout/stderr, read what is ready, and reap the
+  // child if it has exited. Unlike pump(), this never closes stdin unless the
+  // caller asked for it.
+  fun pumpOnce(ms)
+    this.writeStdin(false);
+    var fds = this.pollFds();
+    var n = _pState.poll(fds.toNum(-1), 3, ms);
+    if n < 0 then
+      var e = _pErrnoValue();
+      if e <> 4 then raise 'process: poll failed (' & _pErrnoText(e) & ')'; end if;
+    elsif n > 0 then
+      if this.revents(fds, 0) <> 0 and this.outOpen then
+        var so = this.readChunk(this.outFd);
+        if so.type() = 0 then
+          _pUnixClose(this.outFd); this.outFd = -1; this.outOpen = false;
+        else
+          this.appendCapped(so, false);
+        end if;
+      end if;
+      if this.revents(fds, 1) <> 0 and this.errOpen then
+        var se = this.readChunk(this.errFd);
+        if se.type() = 0 then
+          _pUnixClose(this.errFd); this.errFd = -1; this.errOpen = false;
+        else
+          this.appendCapped(se, true);
+        end if;
+      end if;
+    end if;
+    if not this.exited then
+      var st = 0.toChar().x(4);
+      var w = _pState.waitpid(this.pid, st.toNum(-1), 1);
+      if w = this.pid then
+        this.exited = true;
+        this.status = _pDword(st);
+      elsif w < 0 then
+        var we = _pErrnoValue();
+        if we <> 4 then this.waitErr = we; end if;
+      end if;
+    end if;
+    result = n;
+  end fun;
+
+  fun terminate()
+    if not this.exited then
+      _pUnixKill(this.pid, this.tree);
+      var st = 0.toChar().x(4);
+      loop
+        var w = _pState.waitpid(this.pid, st.toNum(-1), 0);
+        if w = this.pid then
+          this.status = _pDword(st); this.exited = true; exit;
+        end if;
+        var e = _pErrnoValue();
+        if e <> 4 then this.waitErr = e; exit; end if;
+      end loop;
+    end if;
+    this.close();
+    result = true;
+  end fun;
+
   fun pump(timeout)
     this.startMs = _pUnixNow();
     var idle = 0;
     try
       loop
-        this.writeStdin();
+        this.writeStdin(true);
 
         var left = _P_POLL_MS;
         if timeout <> nil and timeout > 0 then
@@ -686,16 +796,12 @@ fun _pUnixKill(pid, tree)
   if tree then _pState.kill(0 - pid, 9); else _pState.kill(pid, 9); end if;
 end fun;
 
-fun _pRunUnix(name, args, opts)
+fun _pUnixSpawn(name, args, opts, timeout)
   var input = _pOpt(opts, 'stdin');
   if input = nil then input = ''; elsif input.type() <> 8 then raise 'process: stdin must be a string'; end if;
   var cwd = _pOpt(opts, 'cwd');
   if cwd <> nil and cwd.type() <> 8 then raise 'process: cwd must be a string'; end if;
   if cwd <> nil and cwd <> '' and cwd.subpos(0.toChar()) >= 0 then raise 'process: cwd must not contain NUL'; end if;
-  var timeout = _pOpt(opts, 'timeout');
-  if timeout = nil then timeout = 0; elsif timeout.type() <> 3 or timeout < 0 then raise 'process: timeout must be a non-negative integer'; end if;
-  var output = _pOpt(opts, 'output');
-  if output = nil then output = 0; elsif output.type() <> 3 or output < 0 then raise 'process: output must be a non-negative integer'; end if;
   var tree = _pOpt(opts, 'tree') = true;
 
   var ps = _pUnixPipes();
@@ -787,7 +893,6 @@ fun _pRunUnix(name, args, opts)
     raise 'process: start failed (' & name & '): ' & _pErrnoText(e);
   end if;
 
-  var oldSig = _pState.signal(13, 1);
   _pUnixNonblock(pin[1]); _pUnixNonblock(pout[0]); _pUnixNonblock(perr[0]);
   var p = _PUnix();
   p.pid = pid;
@@ -795,8 +900,18 @@ fun _pRunUnix(name, args, opts)
   p.outFd = pout[0];
   p.errFd = perr[0];
   p.inData = input;
-  p.maxOut = output;
   p.tree = tree;
+  result = p;
+end fun;
+
+fun _pRunUnix(name, args, opts)
+  var timeout = _pOpt(opts, 'timeout');
+  if timeout = nil then timeout = 0; elsif timeout.type() <> 3 or timeout < 0 then raise 'process: timeout must be a non-negative integer'; end if;
+  var output = _pOpt(opts, 'output');
+  if output = nil then output = 0; elsif output.type() <> 3 or output < 0 then raise 'process: output must be a non-negative integer'; end if;
+  var p = _pUnixSpawn(name, args, opts, timeout);
+  p.maxOut = output;
+  var oldSig = _pState.signal(13, 1);
   try
     p.pump(timeout);
     result = p.result();
@@ -1259,7 +1374,116 @@ fun _pRunWin(name, args, opts)
   result = p.result();
 end fun;
 
+// Streaming handle returned by process.start. It owns the child's three
+// pipes. Calls are not thread-safe; one Fun thread must drive the handle.
+class _PHandle()
+  var p = nil;
+  var closed = false;
+
+  fun pid()
+    result = this.p.pid;
+  end fun;
+
+  fun write(s)
+    if this.closed then raise 'process: handle is closed'; end if;
+    if s.eq(nil) then s = ''; end if;
+    if s.type() <> 8 then raise 'process: write must be a string'; end if;
+    if this.p.inFd < 0 or this.p.closeIn then raise 'process: stdin is closed'; end if;
+    var old = _pState.signal(13, 1);
+    try
+      this.p.inData &= s;
+      this.p.writeStdin(false);
+    finally
+      if old >= 0 then _pState.signal(13, old); end if;
+    end try;
+    result = s.length();
+  end fun;
+
+  fun closeStdin()
+    if this.closed then return; end if;
+    if this.p.closeIn then result = true; return; end if;
+    this.p.closeIn = true;
+    var old = _pState.signal(13, 1);
+    try
+      this.p.writeStdin(false);
+    finally
+      if old >= 0 then _pState.signal(13, old); end if;
+    end try;
+    result = true;
+  end fun;
+
+  fun read(n)
+    if this.closed then raise 'process: handle is closed'; end if;
+    result = this.p.readOut(n);
+  end fun;
+
+  fun readErr(n)
+    if this.closed then raise 'process: handle is closed'; end if;
+    result = this.p.readErr(n);
+  end fun;
+
+  fun poll(ms)
+    if this.closed then raise 'process: handle is closed'; end if;
+    if ms.eq(nil) then ms = 0; end if;
+    if ms.type() <> 3 or ms < 0 then
+      raise 'process: poll timeout must be a non-negative integer';
+    end if;
+    var waitMs = ms;
+    if this.p.outText.length() > 0 or this.p.errText.length() > 0 or this.p.exited then
+      waitMs = 0;
+    end if;
+    this.p.pumpOnce(waitMs);
+    result = new [
+      stdout: this.p.outText.length() > 0,
+      stderr: this.p.errText.length() > 0,
+      exited: this.p.exited
+    ];
+  end fun;
+
+  fun wait(timeout)
+    if this.closed then raise 'process: handle is closed'; end if;
+    if timeout.eq(nil) then timeout = 0; end if;
+    if timeout.type() <> 3 or timeout < 0 then
+      raise 'process: timeout must be a non-negative integer';
+    end if;
+    this.p.pump(timeout);
+    result = this.p.result();
+  end fun;
+
+  fun kill(tree)
+    if this.closed then return; end if;
+    var whole = this.p.tree;
+    if tree.eq(false) then whole = false; end if;
+    if not this.p.exited then _pUnixKill(this.p.pid, whole); end if;
+    result = true;
+  end fun;
+
+  fun close()
+    if this.closed then return; end if;
+    this.p.terminate();
+    this.closed = true;
+    result = true;
+  end fun;
+end class;
+
 class _ProcessApi()
+  // Streaming stdio for interactive children. Unix only for now: Windows
+  // still backs stdin with a temporary file, so it cannot support write/read
+  // back-and-forth without a second thread or overlapped named pipes.
+  fun start(name, args, opts)
+    name = _pStr(name, 'name');
+    if name = '' then raise 'process: name is required'; end if;
+    args = _pArgs(args);
+    _pCheckStartOpts(opts);
+    _pBind();
+    if _pState.isWindows then
+      raise 'process.start: streaming stdio is not supported on Windows';
+    end if;
+    var h = _PHandle();
+    h.p = _pUnixSpawn(name, args, opts, nil);
+    result = h;
+  end fun;
+
   fun run(name, args, opts)
     name = _pStr(name, 'name');
     if name = '' then raise 'process: name is required'; end if;

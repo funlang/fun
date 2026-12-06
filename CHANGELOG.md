@@ -6,6 +6,15 @@ This project records notable changes in the style of [Keep a Changelog](https://
 
 ## [Unreleased]
 
+- `process.start` adds streaming stdio handles on Unix. The returned handle
+  exposes `pid`, `write`, `closeStdin`, non-blocking `read`/`readErr`,
+  `poll(ms)`, `wait(timeout)`, `kill` and `close`, so a Fun process can drive
+  an interactive child instead of buffering all input and output through
+  `process.run`. `wait` returns the same object shape as `process.run`;
+  `close` reaps a still-running child. Handles are Unix-only for now because
+  Windows stdin still uses a temporary file. ROADMAP S-09 keeps the Windows
+  half open.
+
 - Windows `process.run` now uses the wide-character process and file APIs.
   `CreateProcessW`, `CreateFileW`, `GetTempPathW`, `GetTempFileNameW` and
   `DeleteFileW` receive UTF-16LE built from the Fun string, and `cwd` plus

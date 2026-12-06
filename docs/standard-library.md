@@ -746,6 +746,21 @@ APIs after UTF-8 to UTF-16 conversion, so non-ASCII values are preserved; the
 stdout/stderr open after the direct child exits, v1 may stop reading after a
 short grace period, so late descendant output can be lost.
 
+For interactive children on Unix, `process.start(name[, args[, opts]])`
+returns a streaming handle without waiting for exit. `opts` accepts only
+`stdin` (initial data), `cwd`, and `tree`. Handle methods: `pid()`,
+`write(s)`, `closeStdin()`, `read(n)`, `readErr(n)`, `poll(ms)`,
+`wait(timeout)`, `kill([tree])`, and `close()`. `write` queues bytes and
+writes what the pipe accepts; `poll(ms)` flushes stdin, waits up to `ms`, and
+returns `[stdout, stderr, exited]` booleans for data that is now buffered.
+`read`/`readErr` are non-blocking and return `''` when nothing is buffered or
+EOF was reached; use `poll().exited` to tell them apart. `wait(timeout)`
+closes stdin, drains until exit or timeout, and returns the same object as
+`process.run` (including leftover `stdout`/`stderr`). `close()` kills a child
+that is still running, reaps it, and is idempotent. A handle is not
+thread-safe, and Windows rejects `process.start` because its stdin still uses
+a temporary file.
+
 ## TOML
 
 TOML documents use the same reader/writer contract:

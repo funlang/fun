@@ -6,6 +6,13 @@
 
 ## [Unreleased]
 
+- `process.start` 在 Unix 上提供流式 stdio 句柄：`pid`、`write`、
+  `closeStdin`、非阻塞 `read`/`readErr`、`poll(ms)`、`wait(timeout)`、
+  `kill`、`close`，Fun 进程可以边跑边驱动交互式子进程，而不是像
+  `process.run` 那样一次性缓冲输入输出。`wait` 返回与 `process.run` 相同
+  结构；`close` 会回收仍在运行的子进程。Windows 因 stdin 仍是临时文件，
+  暂不支持该接口，ROADMAP S-09 的 Windows 部分保持 OPEN。
+
 - Windows `process.run` 改用宽字符进程与文件 API。`CreateProcessW`、
   `CreateFileW`、`GetTempPathW`、`GetTempFileNameW`、`DeleteFileW` 接收由
   Fun 字符串转换出的 UTF-16LE，`cwd` 和临时路径同样转换，非 ASCII 命令行与
