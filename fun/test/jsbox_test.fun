@@ -15,6 +15,7 @@ use 'fun/lib/fs.fun';
 use 'fun/lib/lib-path.fun';
 use 'fun/lib/env.fun';
 use 'fun/lib/jsonschema.fun';
+use 'fun/lib/process.fun';
 
 fun _worker_path()
   var p = env.get('FUN_JSBOX');
@@ -65,6 +66,36 @@ if _have then
       assert.equal(r.sandbox.kind, expectKind);
     end if;
   });
+
+  test('jsbox: isolation none is reported', {
+    var r = jsb.run('return 1', nil, [isolation: 'none']);
+    assert.is_true(r.ok);
+    assert.equal(r.value, 1);
+    assert.equal(r.sandbox.isolation, 'none');
+  });
+
+  test('jsbox: invalid isolation raises', {
+    assert.raises({ jsb.run('return 1', nil, [isolation: 'wat']); },
+      'isolation must be auto, bwrap or none');
+    assert.raises({ jsb.run('return 1', nil, [isolation: 1]); },
+      'isolation must be a string');
+  });
+
+  var _bwrap = false;
+  try
+    var p = process.run('bwrap', ['--version'], [timeout: 2000]);
+    _bwrap = p.ok;
+  except
+  end try;
+  if _bwrap then
+    test('jsbox: bubblewrap isolation runs the worker', {
+      var r = jsb.run('return input.a + 1', [a: 41],
+        [isolation: 'bwrap', timeout: 2000]);
+      assert.is_true(r.ok);
+      assert.equal(r.value, 42);
+      assert.equal(r.sandbox.isolation, 'bwrap');
+    });
+  end if;
 
   test('jsbox: syntax error has line and column', {
     var r = jsb.run('var = ;', nil);

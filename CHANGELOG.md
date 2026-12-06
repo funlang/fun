@@ -6,6 +6,16 @@ This project records notable changes in the style of [Keep a Changelog](https://
 
 ## [Unreleased]
 
+- `lib-jsbox` can run the worker inside bubblewrap on Linux. The new
+  `isolation` option defaults to `auto`: the worker gets private network, PID,
+  IPC, UTS and cgroup namespaces plus a read-only root (`--unshare-all
+  --ro-bind / /`), and falls back to a plain process once per Fun process when
+  bubblewrap or user namespaces are unavailable. Results report
+  `sandbox.isolation` (`bwrap` or `none`) and `sandbox.isolation_error`.
+  `isolation: 'bwrap'` fails closed, `none` disables the layer, and
+  `FUN_JSBOX_BWRAP` / `FUN_JSBOX_ISOLATION` override discovery. This closes
+  ROADMAP S-10 for bubblewrap; nsjail remains future work.
+
 - `process.run` accepts `tree: true` to terminate the whole process tree on
   timeout or output overflow. Unix puts the child in its own process group and
   signals that group. Windows creates the child suspended, assigns it to a

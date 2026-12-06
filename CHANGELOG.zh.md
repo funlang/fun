@@ -6,6 +6,14 @@
 
 ## [Unreleased]
 
+- `lib-jsbox` 在 Linux 可经 bubblewrap 运行 worker。新增 `isolation` 选项，
+  默认 `auto`：worker 获得独立网络、PID、IPC、UTS、cgroup 命名空间和只读根
+  （`--unshare-all --ro-bind / /`）；bubblewrap 或用户命名空间不可用时，每个
+  Fun 进程只回退一次到普通子进程。结果通过 `sandbox.isolation`（`bwrap` 或
+  `none`）和 `sandbox.isolation_error` 报告实际模式。`isolation: 'bwrap'`
+  失败即报错，`none` 关闭该层，`FUN_JSBOX_BWRAP` / `FUN_JSBOX_ISOLATION`
+  可覆盖发现逻辑。ROADMAP S-10 的 bubblewrap 部分关闭；nsjail 仍待做。
+
 - `process.run` 新增 `tree: true`：超时或输出超限时终止整棵进程树。Unix 把子
   进程放进独立进程组并给该组发信号；Windows 先挂起创建，加入带
   `KILL_ON_JOB_CLOSE` 的 Job Object，再恢复运行，后代无法在挂接前逃逸。默认

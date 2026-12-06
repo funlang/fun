@@ -36,6 +36,10 @@
 //   logs     bytes,        default 8 KiB,  hard cap 1 MiB (0 disables)
 //   seed     uint32,       default 1 (Math.random is seeded)
 //   now      milliseconds, default 0 (Date.now is fixed)
+//   isolation 'auto'|'bwrap'|'none', default 'auto'
+//            'auto' wraps the worker in bubblewrap on Linux when available,
+//            and falls back to the plain process when it is not. The result's
+//            `sandbox.isolation` field reports what actually ran.
 //
 // Return value:
 //   [ok: true,  value: <json>, error: nil, logs: '...', logs_truncated: false,
@@ -71,6 +75,11 @@ var _JB_MAX_CODE = 4 * 1024 * 1024;
 var _JB_SAFE_INT = 9007199254740991;   // 2^53 - 1
 var _JB_SAFE_MIN = -9007199254740991;
 var _JB_JSON_DEPTH = 200;
+
+// Isolation state is cached for the lifetime of the Fun process. A failed
+// bubblewrap launch is remembered so a script does not pay a failed fork per
+// call when user namespaces are unavailable.
+var _jbIso = new [host: nil, mode: nil, error: ''];
 
 fun _jbOpt(opts, name, def)
   result = def;
@@ -182,15 +191,157 @@ fun _jbWorker()
   end if;
 end fun;
 
-fun _jbRunProcess(text, timeout, output)
+fun _jbIsLinux()
+  if _jbIso.host = nil then
+    var h = 'host'.arg().getJson(fd: true);
+    _jbIso.host = h.os;
+  end if;
+  result = _jbIso.host = 'linux';
+end fun;
+
+fun _jbIsoMode(opts)
+  var mode = 'auto';
+  var e = env.get('FUN_JSBOX_ISOLATION');
+  if not e.eq(nil) and not e.eq('') then
+    if e = '1' then mode = 'bwrap';
+    elsif e = '0' then mode = 'none';
+    elsif e = 'auto' or e = 'bwrap' or e = 'none' then mode = e;
+    end if;
+  end if;
+  var o = _jbOpt(opts, 'isolation', nil);
+  if not o.eq(nil) then
+    if o.type().eq(8) then
+      mode = o;
+    else
+      raise 'jsbox: isolation must be a string';
+    end if;
+  end if;
+  if mode <> 'auto' and mode <> 'bwrap' and mode <> 'none' then
+    raise 'jsbox: isolation must be auto, bwrap or none';
+  end if;
+  result = mode;
+end fun;
+
+fun _jbBwrapExe()
+  var p = env.get('FUN_JSBOX_BWRAP');
+  if p.eq(nil) or p.eq('') then result = 'bwrap'; else result = p; end if;
+end fun;
+
+fun _jbBwrapArgs(worker)
+  result = new [
+    '--unshare-all',
+    '--die-with-parent',
+    '--new-session',
+    '--ro-bind', '/', '/',
+    '--chdir', '/',
+    worker
+  ];
+end fun;
+
+// bubblewrap prints "bwrap: ..." and exits 1 when it cannot set up the
+// namespace. That is distinguishable from a worker result: the worker reports
+// its own failures as JSON on stdout.
+fun _jbBwrapFailed(r)
+  result = false;
+  if r.ok or r.timedOut or r.outputExceeded then return; end if;
+  var s = r.stderr;
+  if s.eq(nil) then return; end if;
+  result = s.subpos('bwrap:') >= 0;
+end fun;
+
+fun _jbAnnotate(r, mode)
+  if r.eq(nil) then return; end if;
+  if r.sandbox.eq(nil) then r.sandbox = new []; end if;
+  r.sandbox.isolation = mode;
+  if _jbIso.error <> '' then r.sandbox.isolation_error = _jbIso.error; end if;
+end fun;
+
+fun _jbRunProcess(text, timeout, output, mode)
   var p = _jbWorker();
   try
     // The worker caps its own JSON result. This parent-side cap also bounds
     // stdout from a compromised worker before it exits.
-    result = process.run(p, [], [stdin: text, timeout: timeout, output: output]);
+    if mode = 'bwrap' then
+      result = process.run(_jbBwrapExe(), _jbBwrapArgs(p),
+        [stdin: text, timeout: timeout, output: output]);
+    else
+      result = process.run(p, [], [stdin: text, timeout: timeout, output: output]);
+    end if;
   except
     raise 'jsbox: cannot start ' & p & ' (' & ('' & @) & ')';
   end try;
+end fun;
+
+fun _jbExec(text, timeout, output, want)
+  var mode = 'none';
+  if want = 'none' then
+    _jbIso.mode = 'none';
+    result = _jbRunProcess(text, timeout, output, mode);
+    _jbAnnotate(result, mode);
+    return;
+  end if;
+  if want = 'auto' and not _jbIsLinux() then
+    _jbIso.mode = 'none';
+    result = _jbRunProcess(text, timeout, output, mode);
+    _jbAnnotate(result, mode);
+    return;
+  end if;
+  if want = 'auto' and _jbIso.mode = 'none' then
+    result = _jbRunProcess(text, timeout, output, mode);
+    _jbAnnotate(result, mode);
+    return;
+  end if;
+  if want = 'auto' and _jbIso.mode = 'bwrap' then
+    mode = 'bwrap';
+    result = _jbRunProcess(text, timeout, output, mode);
+    _jbAnnotate(result, mode);
+    return;
+  end if;
+
+  var worker = _jbWorker();
+  if not PathIsAbs(worker) then
+    // bubblewrap changes the working directory, so a relative worker path
+    // would resolve against "/". Do not silently claim isolation.
+    if want = 'bwrap' then
+      raise 'jsbox: isolation bwrap requires an absolute worker path';
+    end if;
+    _jbIso.mode = 'none';
+    _jbIso.error = 'worker path is relative: ' & worker;
+    result = _jbRunProcess(text, timeout, output, mode);
+    _jbAnnotate(result, mode);
+    return;
+  end if;
+
+  mode = 'bwrap';
+  _jbIso.mode = 'bwrap';
+  var r = nil;
+  var launch = '';
+  try
+    r = _jbRunProcess(text, timeout, output, mode);
+  except
+    launch = '' & @;
+  end try;
+  if launch <> '' or _jbBwrapFailed(r) then
+    if want = 'bwrap' then
+      if launch <> '' then raise launch; end if;
+      _jbAnnotate(r, mode);
+      result = r;
+      return;
+    end if;
+    _jbIso.mode = 'none';
+    if launch <> '' then
+      _jbIso.error = launch;
+    else
+      _jbIso.error = 'bubblewrap unavailable: ' & r.stderr.substr(0, 200);
+    end if;
+    mode = 'none';
+    r = _jbRunProcess(text, timeout, output, mode);
+  else
+    _jbIso.mode = 'bwrap';
+    _jbIso.error = '';
+  end if;
+  _jbAnnotate(r, mode);
+  result = r;
 end fun;
 
 fun run(code, input, opts)
@@ -212,6 +363,7 @@ fun run(code, input, opts)
   var logs = _jbClamp(_jbOpt(opts, 'logs', _JB_LOGS), _JB_LOGS, 0, _JB_MAX_LOGS);
   var seed = _jbOpt(opts, 'seed', 1);
   var now = _jbOpt(opts, 'now', 0);
+  var iso = _jbIsoMode(opts);
 
   var req = new [
     protocol: 1,
@@ -238,7 +390,7 @@ fun run(code, input, opts)
 
   var r = nil;
   try
-    r = _jbRunProcess(text, timeout + 1000, output + logs + 64 * 1024);
+    r = _jbExec(text, timeout + 1000, output + logs + 64 * 1024, iso);
   except
     result = _jbError('worker', 'WorkerError', '' & @, false);
     return;
@@ -246,10 +398,12 @@ fun run(code, input, opts)
 
   if r.timedOut then
     result = _jbError('timeout', 'TimeoutError', 'worker exceeded the hard timeout', true);
+    _jbAnnotate(result, _jbIso.mode);
     return;
   end if;
   if r.outputExceeded then
     result = _jbError('output_limit', 'RangeError', 'worker output exceeded the limit', true);
+    _jbAnnotate(result, _jbIso.mode);
     return;
   end if;
   if not r.ok then
@@ -259,6 +413,7 @@ fun run(code, input, opts)
     end if;
     if why.eq(nil) or why.eq('') then why = 'worker exited with code ' & ('' & r.exitCode); end if;
     result = _jbError('worker', 'WorkerError', why, false);
+    _jbAnnotate(result, _jbIso.mode);
     return;
   end if;
 
@@ -277,5 +432,6 @@ fun run(code, input, opts)
     result = _jbError('protocol', 'ProtocolError', 'worker response has no ok field', false);
     return;
   end if;
+  _jbAnnotate(resp, _jbIso.mode);
   result = resp;
 end fun;

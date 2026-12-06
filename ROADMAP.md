@@ -40,7 +40,6 @@
 | S-03 | `#!fun` 经 tcc 编译 | DEFERRED | P2 | 先做数值/字符串/函数/控制流子集，再做模块导入 | `art/notes/todo.md` |
 | S-05 | create-fun-app 脚手架 | OPEN | P3 | Fun 后端 + z-data 前端 + 一体发布 | `art/notes/todo.md` |
 | S-07 | funcally AI agent | OPEN | P3 | 基于沙箱、CLI、HTTP 的 agent | `art/notes/todo.md` |
-| S-10 | jsbox 网络与挂载隔离 | OPEN | P2 | Linux bubblewrap/nsjail 网络与挂载隔离（S-02 剩余） | `src/prj/fun/jsbox/README.md` |
 | S-13 | Windows Unicode 子进程命令行 | OPEN | P3 | 命令行走宽字符并正确转义（S-09 剩余） | `docs/standard-library.zh.md` 的子进程一节 |
 
 ## 4. 技术债台账
@@ -73,6 +72,7 @@
 | ID | 事项 | 状态 | 说明 |
 |---|---|---|---|
 | S-02 | jsbox 沙箱运行器 | DONE | `fun-jsbox` 为唯一沙箱边界；Linux seccomp-bpf、Windows Job Object、macOS sandbox profile、桥接与测试已交付。剩余拆 S-10/S-11。 |
+| S-10 | jsbox 网络与挂载隔离 | DONE | `lib-jsbox` 在 Linux 默认经 bubblewrap `--unshare-all --ro-bind / /` 运行 worker，网络/PID/IPC/UTS/cgroup 命名空间加只读根；`isolation` 选项与 `sandbox.isolation` 报告、自动回退和测试已落地。剩余 nsjail/无 bwrap 路径。 |
 | S-06 | 用 fun-ui 重写 funide | DONE | IDE2：Fun 页面 + IDE2 调试器（`funcmd-ide2`）+ fun-ui 桥接与原生宿主；浏览器宿主与 GTK3/WebKitGTK、WKWebView 原生窗口在 Linux x86_64/arm64 与 macOS 上可用。旧 Delphi IDE 保留为 Windows 选项。 |
 | P-01 | 平台/并发：worker 模型 | DONE | worker 独立解析 AST/CEnv，跨线程只走字符串/FD；`Shared`/`Channel`/`onDone`/`workerMapLimit`、常驻池与协作式取消已落地；5 个发布平台 CI 跑 `lib-worker-test`，发布包附带 fun-mt。 |
 | P-17 | LoongArch64/riscv64 `fun-mt` | DONE | 交叉脚本支持 `FUN_THREADS=1`，两架构 qemu 下 `lib-worker-test` 72/72；CI 构建、测试并打包为 `fun-mt`。 |

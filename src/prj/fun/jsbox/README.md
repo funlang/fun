@@ -66,6 +66,16 @@ else
 end if;
 ```
 
+The wrapper also accepts `isolation: 'auto' | 'bwrap' | 'none'` (default
+`'auto'`). On Linux, `auto` runs the worker through
+`bwrap --unshare-all --die-with-parent --ro-bind / /`, so the worker gets a
+private network, PID, IPC, UTS, and cgroup namespace plus a read-only root.
+If bubblewrap is not installed or user namespaces are unavailable, `auto`
+falls back to a plain process once per Fun process and records
+`sandbox.isolation = "none"` and `sandbox.isolation_error`. Use
+`isolation: 'bwrap'` to fail closed instead. Set `FUN_JSBOX_BWRAP` to an
+absolute `bwrap` path, or `FUN_JSBOX_ISOLATION=0` / `none` to disable.
+
 Worker resolution order:
 
 1. `FUN_JSBOX` environment variable
@@ -238,6 +248,8 @@ This is the MVP, not the final sandbox. Current properties:
 - PIE with full RELRO, stack protector, and `_FORTIFY_SOURCE=2` on Linux
 - Linux `PR_SET_NO_NEW_PRIVS` / non-dumpable, and inherited fds 3..31 closed
 - Linux seccomp-bpf allowlist installed before the script is evaluated
+- Linux bubblewrap namespace isolation (network, PID, IPC, UTS, cgroup) and a
+  read-only root, enabled by default when bubblewrap is available
 - Windows Job Object memory and single-process limits
 - macOS sandbox profile denying network and new processes
 
@@ -268,6 +280,23 @@ fun/fun-jsbox --selftest-seccomp
 # killed by SIGSYS; shell exit status 159 (128 + SIGSYS)
 ```
 
+#### Linux namespaces
+
+`lib-jsbox` runs the worker under bubblewrap by default when it is available:
+
+```sh
+bwrap --unshare-all --die-with-parent --new-session --ro-bind / / \
+  --chdir / /absolute/path/to/fun-jsbox
+```
+
+This removes network interfaces and gives the worker a private PID/IPC/UTS/
+cgroup namespace and a read-only mount tree. The worker still installs its
+seccomp filter, so the two layers are independent. `--die-with-parent` makes
+the parent's timeout kill take the whole sandbox down. The result reports
+`sandbox.isolation = "bwrap"`; a fallback reports `"none"` with
+`sandbox.isolation_error`. An explicit `isolation: 'bwrap'` does not fall
+back.
+
 #### Windows
 
 The worker assigns itself to a Job Object with a committed-memory cap matching
@@ -289,14 +318,14 @@ untrusted code.
 
 Not done yet:
 
-- `unshare`/bubblewrap/nsjail network and mount isolation
+- nsjail and a self-contained `unshare` path without bubblewrap
 - a stricter macOS profile that also denies file reads
 - bytecode cache (only useful for reviewed, trusted scripts; never for
   machine-written code)
 
-The Linux seccomp layer is a strong local boundary, but this is not yet a
-multi-tenant isolation boundary until namespace/mount isolation lands and the
-Windows/macOS layers are validated on real hosts.
+The Linux bubblewrap + seccomp layers are a strong local boundary. This is
+still not a multi-tenant isolation boundary until the Windows/macOS layers are
+validated on real hosts and the host runs bubblewrap in its strongest mode.
 
 ## Tests
 
