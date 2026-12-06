@@ -30,6 +30,11 @@
 // should see the message and retry rather than the client treating it as a
 // protocol failure. A text schema is parsed once at registration, so
 // tools/list always advertises an object.
+//
+// addTool also accepts an outputSchema. When one is declared, the handler's
+// return value is the structured result: it is validated, then wrapped as
+// {content: [json text], structuredContent: value}. This is the 2025-06-18
+// structured-output shape; the schema must describe an object.
 
 use 'jsonschema.fun';
 
@@ -124,6 +129,22 @@ fun _mcpInvalidArgs(name, vr)
   ];
 end fun;
 
+// a handler declared outputSchema but returned data that does not match it
+fun _mcpInvalidOutput(name, vr)
+  var e = vr['first'];
+  var msg = 'invalid result from ' & name;
+  if e <> nil then
+    if (e['path'] or '') <> '' then msg &= ' at ' & e['path']; end if;
+    msg &= ': ' & (e['message'] or '');
+  end if;
+  result = McpErrorResult(msg);
+  result['structuredContent'] = new [
+    error: 'invalid_output',
+    tool: name,
+    errors: vr['errors']
+  ];
+end fun;
+
 // the requested version when we speak it, else the newest one we do
 fun McpNegotiateVersion(requested)
   if requested <> nil then
@@ -149,13 +170,18 @@ class McpServer()
   var prompts      = new [];
 
   // opts is optional: annotations (readOnlyHint/idempotentHint/destructiveHint/
-  // openWorldHint and title) is passed through to tools/list
+  // openWorldHint and title) and outputSchema are passed through to tools/list
   fun addTool(name, description, inputSchema, handler, opts)
     var t = new [name: name, description: description, inputSchema: inputSchema];
     if inputSchema <> nil and inputSchema.type() = 8 then
       t.inputSchema = JsonSchema.parse(inputSchema);
     end if;
-    if opts <> nil then t.annotations = opts['annotations']; end if;
+    if opts <> nil then
+      t.annotations = opts['annotations'];
+      var osc = opts['outputSchema'];
+      if osc <> nil and osc.type() = 8 then osc = JsonSchema.parse(osc); end if;
+      t.outputSchema = osc;
+    end if;
     t.handler = handler;
     tools.@add(t);
     result = this;
@@ -203,6 +229,7 @@ class McpServer()
     for t in tools do
       var x = new [name: t.name, description: t.description, inputSchema: t.inputSchema];
       if t.annotations <> nil then x.annotations = t.annotations; end if;
+      if t.outputSchema <> nil then x.outputSchema = t.outputSchema; end if;
       out.@add(x);
     end do;
     result = new [tools: out];
@@ -341,6 +368,31 @@ class McpServer()
         end if;
       end if;
       var r = t.handler(args);
+      if t.outputSchema <> nil then
+        var okv = JsonSchema.check(r, t.outputSchema, new [maxErrors: 8]);
+        if not okv['ok'] then
+          result = reply(id, _mcpInvalidOutput(name, okv));
+          return;
+        end if;
+        // structuredContent must be a JSON object; a nil or scalar result
+        // (or a scalar-only schema) cannot be represented there
+        var stext = '';
+        try
+          stext = r.@toJson(json: true);
+        except
+          stext = '';
+        end try;
+        if stext = '' or stext[0] <> '{' then
+          var ir = McpErrorResult('invalid result from ' & name & ': structuredContent must be an object');
+          ir['structuredContent'] = new [error: 'invalid_output', tool: name];
+          result = reply(id, ir);
+          return;
+        end if;
+        var sc = new [content: [new [type: 'text', text: stext]]];
+        sc.structuredContent = r;
+        result = reply(id, sc);
+        return;
+      end if;
       if r.type() = 8 then r = McpText(r); end if;
       if r = nil then r = McpText(''); end if;
       result = reply(id, r);

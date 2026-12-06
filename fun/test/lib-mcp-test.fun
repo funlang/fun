@@ -141,6 +141,52 @@ var tlist = ts.handle(new [jsonrpc: '2.0', id: 36, method: 'tools/list']);
 ?. tlist.result.tools[0].inputSchema.type = 'object';
 ?. tlist.result.tools[0].inputSchema.required[0] = 'a';
 
+// ---- structured output
+fun sumArgs(a)
+  result = new [sum: a.x + a.y];
+end fun;
+
+fun badOut(a)
+  result = new [sum: 'nope'];
+end fun;
+
+fun nilOut(a)
+  result = nil;
+end fun;
+
+var ostr = new [type: 'object', properties: new [sum: new [type: 'integer']], required: ['sum']];
+var oserv = McpServer();
+oserv.addTool('sum', 'sum two', new [type: 'object', required: ['x', 'y']], sumArgs, new [outputSchema: ostr]);
+oserv.addTool('badout', 'bad output', new [type: 'object'], badOut, new [outputSchema: ostr]);
+oserv.addTool('nilout', 'nil output', new [type: 'object'], nilOut, new [outputSchema: new [type: ['object', 'null']]]);
+
+// input validation still runs first
+var oreq = '{"jsonrpc":"2.0","id":40,"method":"tools/call","params":{"name":"sum","arguments":{"x":1}}}'.getJson(json: true);
+var ovr = oserv.handle(oreq);
+?. ovr.result.isError = true;
+?. ovr.result.structuredContent.error = 'invalid_arguments';
+
+oreq = '{"jsonrpc":"2.0","id":41,"method":"tools/call","params":{"name":"sum","arguments":{"x":1,"y":2}}}'.getJson(json: true);
+ovr = oserv.handle(oreq);
+?. ovr.result.structuredContent.sum = 3;
+?. ovr.result.content[0].text = '{"sum":3}';
+
+oreq = '{"jsonrpc":"2.0","id":42,"method":"tools/call","params":{"name":"badout","arguments":{}}}'.getJson(json: true);
+ovr = oserv.handle(oreq);
+?. ovr.result.isError = true;
+?. ovr.result.structuredContent.error = 'invalid_output';
+?. ovr.result.content[0].text.subpos('/sum') >= 0;
+
+oreq = '{"jsonrpc":"2.0","id":44,"method":"tools/call","params":{"name":"nilout","arguments":{}}}'.getJson(json: true);
+ovr = oserv.handle(oreq);
+?. ovr.result.isError = true;
+?. ovr.result.structuredContent.error = 'invalid_output';
+?. ovr.result.content[0].text.subpos('must be an object') >= 0;
+
+var olist = oserv.handle(new [jsonrpc: '2.0', id: 43, method: 'tools/list']);
+?. olist.result.tools[0].outputSchema.type = 'object';
+?. olist.result.tools[0].outputSchema.required[0] = 'sum';
+
 // ---- resources / prompts
 fun resIndex(uri)
   result = 'index ' & uri;

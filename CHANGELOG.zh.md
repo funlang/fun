@@ -10,7 +10,9 @@
   `isError` 结果，文本给出第一个 path/keyword/message，并带
   `structuredContent.errors` 列表，方便 agent 重试；`McpServer.validateArgs
   = false` 可关闭校验。文本 schema 在 `addTool` 时解析一次。`addTool` 还接受
-  可选的 annotations map（`readOnlyHint` 等），由 `tools/list` 原样传出。
+  可选的 annotations map（`readOnlyHint` 等），由 `tools/list` 原样传出；
+  可选的 `outputSchema` 会把 handler 返回值校验后作为 `structuredContent`
+  返回。
 
 - `package.fun` 依赖支持最低版本：`version: '>=v1.2.3'`。`fun package tidy`
   会解析到满足条件的最高 git tag，并把该 tag 和固定的 commit 写入 `resolved`

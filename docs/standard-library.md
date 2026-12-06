@@ -332,7 +332,10 @@ McpStdioServer(s).run();                 // serve on stdin/stdout
 - `addTool(name, description, inputSchema, handler, opts)` accepts an optional
   fifth argument; `opts.annotations` (`title`, `readOnlyHint`,
   `idempotentHint`, `destructiveHint`, `openWorldHint`) is passed through to
-  `tools/list`.
+  `tools/list`. `opts.outputSchema` advertises an object schema and switches
+  the handler to structured output: its return value is validated, then sent
+  as `structuredContent` plus a JSON text content block, with a mismatch
+  reported as an `isError` result carrying `error: 'invalid_output'`.
 - initialize negotiates the protocol version per spec: `McpVersions` lists the
   supported versions, newest first; a requested version from the list is
   echoed, anything else gets the newest one. Capabilities always advertise

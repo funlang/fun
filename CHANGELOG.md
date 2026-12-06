@@ -11,7 +11,9 @@ This project records notable changes in the style of [Keep a Changelog](https://
   path/keyword/message and a `structuredContent.errors` list, so an agent can
   retry. `McpServer.validateArgs = false` disables it, and a text schema is
   parsed once at `addTool`. `addTool` also takes an optional annotations map
-  (`readOnlyHint` and friends) that `tools/list` passes through.
+  (`readOnlyHint` and friends) that `tools/list` passes through, and an
+  optional `outputSchema` that turns the handler's return value into a
+  validated `structuredContent` result.
 
 - `package.fun` dependencies accept a minimum version: `version: '>=v1.2.3'`.
   `fun package tidy` resolves it to the highest matching git tag and records

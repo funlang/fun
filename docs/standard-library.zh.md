@@ -302,6 +302,9 @@ McpStdioServer(s).run();                 // 在 stdin/stdout 上服务
 - `addTool(name, description, inputSchema, handler, opts)` 的第 5 个参数可选；
   `opts.annotations`（`title`、`readOnlyHint`、`idempotentHint`、
   `destructiveHint`、`openWorldHint`）原样传给 `tools/list`。
+  `opts.outputSchema`（对象 schema）会通告到 `tools/list`，并把 handler 切到
+  结构化输出：返回值先校验，再以 `structuredContent` 加一个 JSON 文本
+  content 返回；不匹配时返回 `isError` 结果，`error: 'invalid_output'`。
 - initialize 按 spec 协商协议版本：`McpVersions` 从新到旧列出支持的版本，
   客户端带来的版本在列表内则原样回显，否则返回最新版本。capabilities 恒带
   tools、resources（`subscribe: false, listChanged: false`）与 prompts 三段。
