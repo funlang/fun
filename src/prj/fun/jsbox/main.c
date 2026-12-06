@@ -18,8 +18,10 @@
 // enforce its own timeout and to treat the worker as untrusted.
 //
 // This file intentionally does not link quickjs-libc: no console, no module
-// loader, no file/process APIs. The only host capability is `input`, and the
-// only result channel is `return`.
+// loader, no file/process APIs. The host capabilities are `input` and a
+// bounded `log(...)` diagnostic channel; the result channel is `return`.
+// Logged text is returned in the response `logs` field (never on our stdout)
+// and is capped by limits.logs_bytes.
 
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
@@ -71,12 +73,14 @@
 #define DEFAULT_TIMEOUT_MS 200
 #define DEFAULT_MEMORY_BYTES ((int64_t)4 * 1024 * 1024)
 #define DEFAULT_OUTPUT_BYTES ((int64_t)256 * 1024)
+#define DEFAULT_LOGS_BYTES ((int64_t)8 * 1024)
 
 #define HARD_INPUT_BYTES ((int64_t)16 * 1024 * 1024)
 #define HARD_DRAIN_BYTES ((int64_t)64 * 1024 * 1024)
 #define HARD_TIMEOUT_MS ((int64_t)10000)
 #define HARD_MEMORY_BYTES ((int64_t)64 * 1024 * 1024)
 #define HARD_OUTPUT_BYTES ((int64_t)4 * 1024 * 1024)
+#define HARD_LOGS_BYTES ((int64_t)1024 * 1024)
 
 #define HOST_MEMORY_BYTES ((size_t)64 * 1024 * 1024)
 #define HOST_STACK_BYTES ((size_t)2 * 1024 * 1024)
@@ -114,12 +118,16 @@ typedef struct {
     int64_t timeout_ms;
     int64_t memory_bytes;
     int64_t output_bytes;
+    int64_t logs_bytes;
     uint32_t seed;
     int64_t now_ms;
 } Request;
 
 static int g_seccomp_on = 0;
 static const char *g_sandbox_kind = "none";
+static Buf g_logs;
+static size_t g_logs_cap = 0;
+static int g_logs_truncated = 0;
 
 static int64_t now_ms(void)
 {
@@ -238,6 +246,88 @@ static void buf_free(Buf *b)
     free(b->data);
     b->data = NULL;
     b->len = b->cap = 0;
+}
+
+// Bounded diagnostic text. Once the cap is reached the rest is dropped and
+// logs_truncated is reported; logging never fails the call.
+static void logs_append(const char *s, size_t n)
+{
+    if (n == 0)
+        return;
+    if (g_logs.len >= g_logs_cap) {
+        g_logs_truncated = 1;
+        return;
+    }
+    size_t room = g_logs_cap - g_logs.len;
+    size_t take = n < room ? n : room;
+    buf_append(&g_logs, s, take);
+    if (take < n)
+        g_logs_truncated = 1;
+}
+
+static void logs_js_value(JSContext *ctx, JSValueConst v)
+{
+    JSValue json;
+    size_t n = 0;
+    const char *s;
+
+    if (JS_IsString(v)) {
+        s = JS_ToCStringLen(ctx, &n, v);
+        if (!s) {
+            JS_FreeValue(ctx, JS_GetException(ctx));
+            logs_append("?", 1);
+            return;
+        }
+        logs_append(s, n);
+        JS_FreeCString(ctx, s);
+        return;
+    }
+
+    // JSON.stringify gives objects/arrays their data form; undefined,
+    // functions and symbols stringify to undefined and fall back to toString.
+    json = JS_JSONStringify(ctx, v, JS_UNDEFINED, JS_UNDEFINED);
+    if (JS_IsException(json)) {
+        JS_FreeValue(ctx, JS_GetException(ctx));
+        logs_append("?", 1);
+        return;
+    }
+    if (!JS_IsUndefined(json)) {
+        s = JS_ToCStringLen(ctx, &n, json);
+        if (!s) {
+            JS_FreeValue(ctx, JS_GetException(ctx));
+            logs_append("?", 1);
+        } else {
+            logs_append(s, n);
+            JS_FreeCString(ctx, s);
+        }
+        JS_FreeValue(ctx, json);
+        return;
+    }
+    JS_FreeValue(ctx, json);
+
+    s = JS_ToCStringLen(ctx, &n, v);
+    if (!s) {
+        JS_FreeValue(ctx, JS_GetException(ctx));
+        logs_append("?", 1);
+        return;
+    }
+    logs_append(s, n);
+    JS_FreeCString(ctx, s);
+}
+
+static JSValue js_log(JSContext *ctx, JSValueConst this_val, int argc,
+                      JSValueConst *argv)
+{
+    (void)this_val;
+    for (int i = 0; i < argc; i++) {
+        if (i > 0)
+            logs_append(" ", 1);
+        logs_js_value(ctx, argv[i]);
+        if (g_logs_truncated)
+            break;
+    }
+    logs_append("\n", 1);
+    return JS_UNDEFINED;
 }
 
 static void cap_utf8(char **ps, size_t cap)
@@ -621,6 +711,8 @@ static int parse_request(const char *json, size_t len, Request *r, Err *e)
                                 256 * 1024, HARD_MEMORY_BYTES);
     r->output_bytes = clamp_i64(get_int_prop(ctx, jlim, "output_bytes", DEFAULT_OUTPUT_BYTES),
                                 1024, HARD_OUTPUT_BYTES);
+    r->logs_bytes = clamp_i64(get_int_prop(ctx, jlim, "logs_bytes", DEFAULT_LOGS_BYTES),
+                              0, HARD_LOGS_BYTES);
 
     r->seed = (uint32_t)get_int_prop(ctx, req, "seed", 1);
     r->now_ms = get_int_prop(ctx, req, "now_ms", 0);
@@ -648,7 +740,8 @@ done:
     return ok;
 }
 
-static void apply_rlimits(int64_t memory_bytes, int64_t timeout_ms, int64_t output_bytes)
+static void apply_rlimits(int64_t memory_bytes, int64_t timeout_ms,
+                          int64_t output_bytes, int64_t logs_bytes)
 {
 #ifndef _WIN32
     struct rlimit rl;
@@ -656,7 +749,8 @@ static void apply_rlimits(int64_t memory_bytes, int64_t timeout_ms, int64_t outp
     setrlimit(RLIMIT_AS, &rl);
     rl.rlim_cur = rl.rlim_max = (rlim_t)((timeout_ms + 999) / 1000 + 2);
     setrlimit(RLIMIT_CPU, &rl);
-    rl.rlim_cur = rl.rlim_max = (rlim_t)(output_bytes + (int64_t)1024 * 1024);
+    rl.rlim_cur = rl.rlim_max =
+        (rlim_t)(output_bytes + logs_bytes + (int64_t)1024 * 1024);
     setrlimit(RLIMIT_FSIZE, &rl);
     rl.rlim_cur = rl.rlim_max = 0;
     setrlimit(RLIMIT_CORE, &rl);
@@ -681,6 +775,7 @@ static void apply_rlimits(int64_t memory_bytes, int64_t timeout_ms, int64_t outp
     (void)memory_bytes;
     (void)timeout_ms;
     (void)output_bytes;
+    (void)logs_bytes;
 #endif
 }
 
@@ -900,6 +995,10 @@ static void emit_response(const char *value, size_t value_len, const Err *e,
         buf_append(&b, value, value_len);
     else
         buf_puts(&b, "null");
+    buf_puts(&b, ",\"logs\":");
+    buf_json_string(&b, g_logs.data ? g_logs.data : "", g_logs.len);
+    buf_puts(&b, ",\"logs_truncated\":");
+    buf_puts(&b, g_logs_truncated ? "true" : "false");
     buf_puts(&b, ",\"error\":");
     if (!e) {
         buf_puts(&b, "null");
@@ -1049,7 +1148,8 @@ int main(int argc, char **argv)
     }
     free(input);
 
-    apply_rlimits(req.memory_bytes, req.timeout_ms, req.output_bytes);
+    g_logs_cap = (size_t)req.logs_bytes;
+    apply_rlimits(req.memory_bytes, req.timeout_ms, req.output_bytes, req.logs_bytes);
 
     JSRuntime *rt = JS_NewRuntime();
     if (!rt) {
@@ -1068,6 +1168,13 @@ int main(int argc, char **argv)
 
     Deadline dl = {now_ms() + req.timeout_ms, 0};
     JS_SetInterruptHandler(rt, on_interrupt, &dl);
+
+    {
+        JSValue global = JS_GetGlobalObject(ctx);
+        JS_SetPropertyStr(ctx, global, "log",
+                          JS_NewCFunction(ctx, js_log, "log", 1));
+        JS_FreeValue(ctx, global);
+    }
 
     if (want_seccomp) {
         int sc;

@@ -6,6 +6,11 @@
 
 ## [Unreleased]
 
+- `fun-jsbox` 新增有界的 `log(...)` 诊断通道：日志文本放在响应 `logs` 字段
+  （不写 worker 的 stdout），由 `limits.logs_bytes` 限制（默认 8 KiB，0 表示
+  关闭），超出时 `logs_truncated` 为 true。`lib-jsbox` 接受 `logs` 选项并返回
+  这两个字段，agent 可以查看中间值而不必把它们塞进返回值。
+
 - `lib-mcp` 在调用 handler 前按 `inputSchema` 校验 tool 参数：不合法时返回
   `isError` 结果，文本给出第一个 path/keyword/message，并带
   `structuredContent.errors` 列表，方便 agent 重试；`McpServer.validateArgs

@@ -6,7 +6,7 @@ communicates only with JSON.
 
 This is the minimal implementation. It is small on purpose: no module loader,
 no console, no file, network, or process bindings, and no host objects other
-than the JSON `input` argument.
+than the JSON `input` argument and a bounded `log(...)` diagnostic function.
 
 ## Build
 
@@ -98,6 +98,12 @@ Your code is a function body. It receives `input` as a JSON value and must
 `return` a JSON-serializable value. There is no `require`, `process`, `std`,
 `os`, `console`, or `print`.
 
+`log(...)` joins its arguments with spaces (objects and arrays use
+`JSON.stringify`), appends a newline, and puts the text in the response
+`logs` field. It never writes to the worker's stdout, which carries only the
+response JSON. The buffer is capped by `limits.logs_bytes`; once full, further
+text is dropped and `logs_truncated` is `true`. Logging never fails the call.
+
 Modern JavaScript is available because the engine is QuickJS-ng: `const`, `let`,
 arrow functions, classes, template literals, BigInt, Promise, and so on. Do not
 rely on timers, network, or the filesystem; those bindings do not exist.
@@ -130,7 +136,8 @@ Request (stdin, one JSON object):
   "limits": {
     "timeout_ms": 200,
     "memory_bytes": 4194304,
-    "output_bytes": 262144
+    "output_bytes": 262144,
+    "logs_bytes": 8192
   },
   "seed": 1,
   "now_ms": 0
@@ -146,6 +153,8 @@ Response (stdout, one JSON object):
   "engine_version": "0.18.0",
   "ok": true,
   "value": {"sum": 3},
+  "logs": "",
+  "logs_truncated": false,
   "error": null,
   "usage": {
     "wall_ms": 1,
@@ -166,6 +175,8 @@ Error response:
   "sandbox": {"kind": "seccomp", "seccomp": true},
   "ok": false,
   "value": null,
+  "logs": "",
+  "logs_truncated": false,
   "error": {
     "kind": "syntax",
     "name": "SyntaxError",
@@ -191,6 +202,7 @@ Error response:
 | timeout | 200 ms | 10 s | QuickJS interrupt handler + `process.run` kill |
 | memory | 4 MiB | 64 MiB | `JS_SetMemoryLimit` + `RLIMIT_AS` |
 | output | 256 KiB | 4 MiB | worker JSON size check + `process.run` byte budget |
+| logs | 8 KiB | 1 MiB | bounded buffer in the worker; 0 disables |
 | stack | memory/2 | 2 MiB | `JS_SetMaxStackSize` |
 | processes | 0 | 0 | `RLIMIT_NPROC` |
 | open files | 16 | 16 | `RLIMIT_NOFILE` |
@@ -217,7 +229,7 @@ cases the engine cannot interrupt, such as a catastrophic regexp.
 This is the MVP, not the final sandbox. Current properties:
 
 - separate process per evaluation
-- no host bindings beyond JSON `input`
+- no host bindings beyond JSON `input` and the bounded `log` buffer
 - no `quickjs-libc`, so no file/network/process/module APIs
 - source only; the worker never accepts bytecode
 - memory, timeout, output, stack, process, and fd limits

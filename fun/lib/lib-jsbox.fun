@@ -16,7 +16,9 @@
 // The worker is `fun-jsbox`, a standalone QuickJS-ng program built by
 // `src/prj/fun/build-jsbox.sh`. It has no file, network, process, or module
 // APIs. The JavaScript code is a pure function body: it receives `input` as a
-// JSON value and must `return` a JSON-serializable value.
+// JSON value and must `return` a JSON-serializable value. `log(...)` appends a
+// line to a bounded diagnostic buffer; the text comes back in `logs` and is
+// never written to the worker's stdout.
 //
 // Resolution order for the worker path:
 //   1. FUN_JSBOX environment variable
@@ -31,13 +33,16 @@
 //   timeout  milliseconds, default 200, hard cap 10000
 //   memory   bytes,        default 4 MiB, hard cap 64 MiB
 //   output   bytes,        default 256 KiB, hard cap 4 MiB
+//   logs     bytes,        default 8 KiB,  hard cap 1 MiB (0 disables)
 //   seed     uint32,       default 1 (Math.random is seeded)
 //   now      milliseconds, default 0 (Date.now is fixed)
 //
 // Return value:
-//   [ok: true,  value: <json>, error: nil, usage: [...]]
+//   [ok: true,  value: <json>, error: nil, logs: '...', logs_truncated: false,
+//    usage: [...]]
 //   [ok: false, value: nil,   error: [kind, name, message, line, column,
-//                                     stack, retryable], usage: [...]]
+//                                     stack, retryable], logs: '...',
+//    logs_truncated: false, usage: [...]]
 //
 // Error kinds: syntax, runtime, timeout, oom, output_limit, input_limit,
 // worker, protocol, internal. Syntax/runtime errors carry 1-based line and
@@ -51,9 +56,11 @@ use 'fs.fun';
 var _JB_TIMEOUT = 200;
 var _JB_MEMORY = 4 * 1024 * 1024;
 var _JB_OUTPUT = 256 * 1024;
+var _JB_LOGS = 8 * 1024;
 var _JB_MAX_TIMEOUT = 10000;
 var _JB_MAX_MEMORY = 64 * 1024 * 1024;
 var _JB_MAX_OUTPUT = 4 * 1024 * 1024;
+var _JB_MAX_LOGS = 1024 * 1024;
 var _JB_MAX_CODE = 4 * 1024 * 1024;
 
 fun _jbOpt(opts, name, def)
@@ -83,6 +90,8 @@ fun _jbError(kind, name, message, retryable)
     protocol: 1,
     ok: false,
     value: nil,
+    logs: '',
+    logs_truncated: false,
     error: new [
       kind: kind,
       name: name,
@@ -142,6 +151,7 @@ fun run(code, input, opts)
   var timeout = _jbClamp(_jbOpt(opts, 'timeout', _JB_TIMEOUT), _JB_TIMEOUT, 1, _JB_MAX_TIMEOUT);
   var memory = _jbClamp(_jbOpt(opts, 'memory', _JB_MEMORY), _JB_MEMORY, 256 * 1024, _JB_MAX_MEMORY);
   var output = _jbClamp(_jbOpt(opts, 'output', _JB_OUTPUT), _JB_OUTPUT, 1024, _JB_MAX_OUTPUT);
+  var logs = _jbClamp(_jbOpt(opts, 'logs', _JB_LOGS), _JB_LOGS, 0, _JB_MAX_LOGS);
   var seed = _jbOpt(opts, 'seed', 1);
   var now = _jbOpt(opts, 'now', 0);
 
@@ -153,7 +163,8 @@ fun run(code, input, opts)
     limits: new [
       timeout_ms: timeout,
       memory_bytes: memory,
-      output_bytes: output
+      output_bytes: output,
+      logs_bytes: logs
     ],
     seed: seed,
     now_ms: now
@@ -169,7 +180,7 @@ fun run(code, input, opts)
 
   var r = nil;
   try
-    r = _jbRunProcess(text, timeout + 1000, output + 64 * 1024);
+    r = _jbRunProcess(text, timeout + 1000, output + logs + 64 * 1024);
   except
     result = _jbError('worker', 'WorkerError', '' & @, false);
     return;

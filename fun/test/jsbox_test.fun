@@ -126,6 +126,34 @@ if _have then
     );
     assert.is_true(r.ok);
     for i = 0 to 9 do assert.equal(r.value[i], 'undefined'); end do;
+    var l = jsb.run('return typeof log;', nil);
+    assert.is_true(l.ok);
+    assert.equal(l.value, 'function');
+  });
+
+  test('jsbox: log collects bounded diagnostics', {
+    var r = jsb.run('log("a", 1, {b: 2}); log(); return 1;', nil);
+    assert.is_true(r.ok);
+    assert.equal(r.logs, 'a 1 {"b":2}' & 10.toChar() & 10.toChar());
+    assert.is_false(r.logs_truncated);
+  });
+
+  test('jsbox: logs are capped without failing the call', {
+    var r = jsb.run(
+      'for (var i = 0; i < 1000; i++) log("0123456789"); return {ok: true};',
+      nil, [logs: 16]
+    );
+    assert.is_true(r.ok);
+    assert.equal(r.value.ok, true);
+    assert.is_true(r.logs.length() <= 16);
+    assert.is_true(r.logs_truncated);
+  });
+
+  test('jsbox: log handles unicode and non-JSON values', {
+    var r = jsb.run('log("你好", undefined, function f(){}); return 0;', nil);
+    assert.is_true(r.ok);
+    assert.contains(r.logs, '你好');
+    assert.contains(r.logs, 'undefined');
   });
 
   test('jsbox: eval and Function stay inside the sandbox', {

@@ -6,6 +6,12 @@ This project records notable changes in the style of [Keep a Changelog](https://
 
 ## [Unreleased]
 
+- `fun-jsbox` exposes a bounded `log(...)` diagnostic channel. Logged text is
+  returned in the response `logs` field (never on the worker's stdout), capped
+  by `limits.logs_bytes` (default 8 KiB, 0 disables) with `logs_truncated`.
+  `lib-jsbox` accepts the `logs` option and returns both fields, so an agent
+  can inspect intermediate values without packing them into the result.
+
 - `lib-mcp` validates tool arguments against `inputSchema` before calling the
   handler: a violation returns an `isError` result with the first
   path/keyword/message and a `structuredContent.errors` list, so an agent can
