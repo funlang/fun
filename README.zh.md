@@ -11,7 +11,7 @@ JSON/FD 数据、日常胶水代码、FFI、运行时 C、JIT 与原生机器码
 
 [English](README.md) · **简体中文**（本文件）
 
-- 版本：**9.5.8** · 官网：<https://funlang.org> · 许可证：MIT（[条款](#许可证)） · [路线图](ROADMAP.md)
+- 版本：**9.5.9** · 官网：<https://funlang.org> · 许可证：MIT（[条款](#许可证)） · [路线图](ROADMAP.md)
 
 ```fun
 use 'lib-set.fun';

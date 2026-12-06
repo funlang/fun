@@ -5,11 +5,11 @@
 > `art/notes/` 和 `known-issues/` 是维护者本地笔记，不在公开仓库；CI 只校验仓库内路径。
 >
 > 最近更新：2026-12-06
-> 基线：Fun 9.5.8（tag `v9.5.8`）
+> 基线：Fun 9.5.9（tag `v9.5.9`）
 
 ## 0. 当前基线
 
-- **版本**：9.5.8，`src/core/version.inc` 的 `funRelease = '9.5.8'`。
+- **版本**：9.5.9，`src/core/version.inc` 的 `funRelease = '9.5.9'`。
 - **回归**：Linux `145/145`（`sh fun/test/run-linux-regression.sh`）。
 - **标准库**：`fun/lib` 共 125 个 `.fun`，95 个候选模块，本机可加载 89 个
   （`sh fun/test/lib-loadcheck.sh`；6 个 FAIL 为 Windows 概念、raw socket 或 macOS 后端）。
@@ -121,6 +121,11 @@
 
 > 详细历史见 `CHANGELOG.md` 与 git；这里只留影响当前基线的里程碑。
 
+- 2026-12-06：发布 9.5.9。新增 `lib-mcp` 与 MCP inputSchema/outputSchema 校验、
+  SSE/resources；jsbox 增加 Linux bubblewrap 隔离、大整数精确边界与 `log`
+  通道；`process.start` 提供 Unix 流式 stdio，`process.run` 支持进程树终止，
+  Windows 子进程改用宽字符 API；`package.fun` 支持最低版本依赖；aarch64
+  JIT 分派与两批整数指令落地。回归 `145/145`，加载 `89/95`。
 - 2026-11-29：发布 9.5.8。新增 `smtp` 与 `tls` 客户端、`UUID7`、`PathMatch`、
   `UrlParse`/`UrlBuild`、worker 常驻池与协作式取消；`getapi` 支持 musl 库名
   解析与 Unix 宽字符串；linux-x64/arm64 发布产物改为 glibc 2.17/2.28 容器

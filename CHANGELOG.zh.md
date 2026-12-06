@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [9.5.9] - 2026-12-06
+
 - `process.start` 在 Unix 上提供流式 stdio 句柄：`pid`、`write`、
   `closeStdin`、非阻塞 `read`/`readErr`、`poll(ms)`、`wait(timeout)`、
   `kill`、`close`，Fun 进程可以边跑边驱动交互式子进程，而不是像

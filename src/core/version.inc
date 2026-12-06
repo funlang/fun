@@ -7,5 +7,5 @@
 //   'version' field of 'host'.arg(); both read this constant.
 // funRelease: curated language version string (README Version line),
 //   default '9.5' (or the explicit second argument).
-funVersion = 20261129;
-funRelease = '9.5.8';
+funVersion = 20261206;
+funRelease = '9.5.9';

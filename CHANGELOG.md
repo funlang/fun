@@ -6,6 +6,8 @@ This project records notable changes in the style of [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [9.5.9] - 2026-12-06
+
 - `process.start` adds streaming stdio handles on Unix. The returned handle
   exposes `pid`, `write`, `closeStdin`, non-blocking `read`/`readErr`,
   `poll(ms)`, `wait(timeout)`, `kill` and `close`, so a Fun process can drive
