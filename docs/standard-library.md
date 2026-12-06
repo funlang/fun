@@ -321,6 +321,18 @@ McpStdioServer(s).run();                 // serve on stdin/stdout
   `content`/`isError`, or nil (empty text); a raising handler becomes an
   `isError` result instead of a broken connection. Unknown tools answer
   -32602.
+- When a tool declares an `inputSchema`, its arguments are validated with
+  `jsonschema.fun` before the handler runs. A violation is an `isError` result
+  whose text names the first problem and whose `structuredContent` carries
+  `{error: 'invalid_arguments', tool, errors: [...]}` with the usual
+  path/keyword/message entries, so the model can retry instead of the client
+  treating it as a protocol failure. Set `s.validateArgs = false` to pass
+  arguments through unchecked. A schema given as JSON/FD text is parsed once
+  at `addTool`, so `tools/list` always advertises an object.
+- `addTool(name, description, inputSchema, handler, opts)` accepts an optional
+  fifth argument; `opts.annotations` (`title`, `readOnlyHint`,
+  `idempotentHint`, `destructiveHint`, `openWorldHint`) is passed through to
+  `tools/list`.
 - initialize negotiates the protocol version per spec: `McpVersions` lists the
   supported versions, newest first; a requested version from the list is
   echoed, anything else gets the newest one. Capabilities always advertise

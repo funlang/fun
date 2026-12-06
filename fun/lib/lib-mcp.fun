@@ -22,6 +22,16 @@
 // that raises is reported as an isError result, never as a broken connection.
 // Protocol versions follow the spec's date scheme; McpVersions lists what
 // this build speaks, newest first.
+//
+// When a tool has an inputSchema, arguments are validated against it before the
+// handler runs (McpServer.validateArgs = false disables this). A violation is
+// reported as an isError result whose structuredContent carries the
+// path/keyword/message list: the request itself is well-formed, so the model
+// should see the message and retry rather than the client treating it as a
+// protocol failure. A text schema is parsed once at registration, so
+// tools/list always advertises an object.
+
+use 'jsonschema.fun';
 
 var McpVersion  = '2025-06-18';
 var McpVersions = ['2025-06-18', '2025-03-26', '2024-11-05'];
@@ -98,6 +108,22 @@ fun McpErrorResult(message)
   result = new [isError: true, content: [new [type: 'text', text: message or '']]];
 end fun;
 
+// tool argument failure: isError plus machine-readable detail for the agent
+fun _mcpInvalidArgs(name, vr)
+  var e = vr['first'];
+  var msg = 'invalid arguments for ' & name;
+  if e <> nil then
+    if (e['path'] or '') <> '' then msg &= ' at ' & e['path']; end if;
+    msg &= ': ' & (e['message'] or '');
+  end if;
+  result = McpErrorResult(msg);
+  result['structuredContent'] = new [
+    error: 'invalid_arguments',
+    tool: name,
+    errors: vr['errors']
+  ];
+end fun;
+
 // the requested version when we speak it, else the newest one we do
 fun McpNegotiateVersion(requested)
   if requested <> nil then
@@ -116,13 +142,20 @@ end fun;
 class McpServer()
   var info         = new [name: 'fun-server', version: '0.0.0'];
   var instructions = nil;
+  var validateArgs = true;
   var tools        = new [];
   var resources    = new [];
   var templates    = new [];
   var prompts      = new [];
 
-  fun addTool(name, description, inputSchema, handler)
+  // opts is optional: annotations (readOnlyHint/idempotentHint/destructiveHint/
+  // openWorldHint and title) is passed through to tools/list
+  fun addTool(name, description, inputSchema, handler, opts)
     var t = new [name: name, description: description, inputSchema: inputSchema];
+    if inputSchema <> nil and inputSchema.type() = 8 then
+      t.inputSchema = JsonSchema.parse(inputSchema);
+    end if;
+    if opts <> nil then t.annotations = opts['annotations']; end if;
     t.handler = handler;
     tools.@add(t);
     result = this;
@@ -168,7 +201,9 @@ class McpServer()
   fun toolList()
     var out = new [];
     for t in tools do
-      out.@add(new [name: t.name, description: t.description, inputSchema: t.inputSchema]);
+      var x = new [name: t.name, description: t.description, inputSchema: t.inputSchema];
+      if t.annotations <> nil then x.annotations = t.annotations; end if;
+      out.@add(x);
     end do;
     result = new [tools: out];
   end fun;
@@ -298,6 +333,13 @@ class McpServer()
       return;
     end if;
     try
+      if validateArgs and t.inputSchema <> nil then
+        var vr = JsonSchema.check(args, t.inputSchema, new [maxErrors: 8]);
+        if not vr['ok'] then
+          result = reply(id, _mcpInvalidArgs(name, vr));
+          return;
+        end if;
+      end if;
       var r = t.handler(args);
       if r.type() = 8 then r = McpText(r); end if;
       if r = nil then r = McpText(''); end if;

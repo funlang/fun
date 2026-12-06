@@ -6,6 +6,13 @@ This project records notable changes in the style of [Keep a Changelog](https://
 
 ## [Unreleased]
 
+- `lib-mcp` validates tool arguments against `inputSchema` before calling the
+  handler: a violation returns an `isError` result with the first
+  path/keyword/message and a `structuredContent.errors` list, so an agent can
+  retry. `McpServer.validateArgs = false` disables it, and a text schema is
+  parsed once at `addTool`. `addTool` also takes an optional annotations map
+  (`readOnlyHint` and friends) that `tools/list` passes through.
+
 - `package.fun` dependencies accept a minimum version: `version: '>=v1.2.3'`.
   `fun package tidy` resolves it to the highest matching git tag and records
   that tag plus the pinned commit in the `resolved` block, so `fun run` and

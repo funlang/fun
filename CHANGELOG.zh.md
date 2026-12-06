@@ -6,6 +6,12 @@
 
 ## [Unreleased]
 
+- `lib-mcp` 在调用 handler 前按 `inputSchema` 校验 tool 参数：不合法时返回
+  `isError` 结果，文本给出第一个 path/keyword/message，并带
+  `structuredContent.errors` 列表，方便 agent 重试；`McpServer.validateArgs
+  = false` 可关闭校验。文本 schema 在 `addTool` 时解析一次。`addTool` 还接受
+  可选的 annotations map（`readOnlyHint` 等），由 `tools/list` 原样传出。
+
 - `package.fun` 依赖支持最低版本：`version: '>=v1.2.3'`。`fun package tidy`
   会解析到满足条件的最高 git tag，并把该 tag 和固定的 commit 写入 `resolved`
   段，因此 `fun run` 与 `fun pack` 仍然可复现、可离线。不带前缀的版本仍是精确

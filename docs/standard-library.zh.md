@@ -293,6 +293,15 @@ McpStdioServer(s).run();                 // 在 stdin/stdout 上服务
   工具 handler 接收参数 map，返回字符串（自动包装成 text content）、带
   `content`/`isError` 的 result map 或 nil（空文本）；handler 抛错转为
   `isError` 结果，不断开连接。未知 tool 回 -32602。
+- tool 声明了 `inputSchema` 时，参数先经 `jsonschema.fun` 校验再进 handler。
+  不合法时返回 `isError` 结果：文本指出第一个问题，`structuredContent` 带
+  `{error: 'invalid_arguments', tool, errors: [...]}`（path/keyword/message），
+  让模型自行重试，而不是让客户端当成协议错误。`s.validateArgs = false`
+  可关闭校验。JSON/FD 文本 schema 在 `addTool` 时解析一次，`tools/list`
+  始终通告对象。
+- `addTool(name, description, inputSchema, handler, opts)` 的第 5 个参数可选；
+  `opts.annotations`（`title`、`readOnlyHint`、`idempotentHint`、
+  `destructiveHint`、`openWorldHint`）原样传给 `tools/list`。
 - initialize 按 spec 协商协议版本：`McpVersions` 从新到旧列出支持的版本，
   客户端带来的版本在列表内则原样回显，否则返回最新版本。capabilities 恒带
   tools、resources（`subscribe: false, listChanged: false`）与 prompts 三段。

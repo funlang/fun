@@ -219,12 +219,18 @@ var stdlibSchema = new [
 var S = McpServer();
 S.info = new [name: 'fun-ontology', version: O.meta.version];
 S.instructions = 'Fun is a small Pascal-family scripting language. Call fun_context before writing code, stdlib_search to find library entry points, then fun_check or fun_run.';
-S.addTool('ontology_search', 'Search the Fun language ontology by intent, identifier or keyword.', searchSchema, doSearch);
-S.addTool('ontology_get', 'Return one concept with summary, syntax, transfer notes and runnable examples.', getSchema, doGet);
-S.addTool('fun_context', 'Compile a token-budgeted Fun context pack for a task.', contextSchema, doContext);
-S.addTool('fun_run', 'Run Fun code in a child process and return exitCode, stdout and stderr.', runSchema, doRun);
-S.addTool('fun_check', 'Parse Fun code without running its top-level statements.', checkSchema, doCheck);
-S.addTool('stdlib_search', 'Search the pure-Fun standard library index by module, function or class name.', stdlibSchema, doStdlib);
+S.addTool('ontology_search', 'Search the Fun language ontology by intent, identifier or keyword.', searchSchema, doSearch,
+  new [annotations: new [readOnlyHint: true, idempotentHint: true]]);
+S.addTool('ontology_get', 'Return one concept with summary, syntax, transfer notes and runnable examples.', getSchema, doGet,
+  new [annotations: new [readOnlyHint: true, idempotentHint: true]]);
+S.addTool('fun_context', 'Compile a token-budgeted Fun context pack for a task.', contextSchema, doContext,
+  new [annotations: new [readOnlyHint: true, idempotentHint: true]]);
+S.addTool('fun_run', 'Run Fun code in a child process and return exitCode, stdout and stderr.', runSchema, doRun,
+  new [annotations: new [openWorldHint: false, destructiveHint: false]]);
+S.addTool('fun_check', 'Parse Fun code without running its top-level statements.', checkSchema, doCheck,
+  new [annotations: new [readOnlyHint: true, idempotentHint: true]]);
+S.addTool('stdlib_search', 'Search the pure-Fun standard library index by module, function or class name.', stdlibSchema, doStdlib,
+  new [annotations: new [readOnlyHint: true, idempotentHint: true]]);
 
 var taskArgs = new [];
 taskArgs.@add(new [name: 'task', description: 'What the agent is trying to write', required: true]);

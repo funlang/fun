@@ -77,6 +77,70 @@ r = s.handle(new [jsonrpc: '2.0', id: 11, method: 'resources/list']);
 r = s.handle(new [jsonrpc: '2.0', id: 12, method: 'prompts/list']);
 ?. r.result.prompts.@count() = 0;
 
+// ---- tool argument validation / annotations
+fun needQ(a)
+  result = 'q=' & a.q;
+end fun;
+
+fun anyArgs(a)
+  result = 'ran';
+end fun;
+
+var vs = McpServer();
+vs.addTool('need', 'needs q',
+  new [type: 'object',
+       properties: new [q: new [type: 'string']],
+       required: ['q'],
+       additionalProperties: false],
+  needQ,
+  new [annotations: new [readOnlyHint: true, title: 'Need']]);
+
+// Build requests through the JSON parser: a Fun `{}` nested in new[...] turns
+// into an empty list, while a wire message keeps the object.
+var vreq = '{"jsonrpc":"2.0","id":30,"method":"tools/call","params":{"name":"need","arguments":{}}}'.getJson(json: true);
+var vr = vs.handle(vreq);
+?. vr.result.isError = true;
+?. vr.result.structuredContent.error = 'invalid_arguments';
+?. vr.result.structuredContent.tool = 'need';
+?. vr.result.structuredContent.errors[0].keyword = 'required';
+?. vr.result.content[0].text.subpos('required') >= 0;
+
+vreq = '{"jsonrpc":"2.0","id":31,"method":"tools/call","params":{"name":"need","arguments":{"q":5}}}'.getJson(json: true);
+vr = vs.handle(vreq);
+?. vr.result.isError = true;
+?. vr.result.structuredContent.errors[0].keyword = 'type';
+?. vr.result.structuredContent.errors[0].path = '/q';
+
+vreq = '{"jsonrpc":"2.0","id":32,"method":"tools/call","params":{"name":"need","arguments":{"q":"x","extra":1}}}'.getJson(json: true);
+vr = vs.handle(vreq);
+?. vr.result.isError = true;
+?. vr.result.structuredContent.errors[0].keyword = 'additionalProperties';
+
+vreq = '{"jsonrpc":"2.0","id":33,"method":"tools/call","params":{"name":"need","arguments":{"q":"x"}}}'.getJson(json: true);
+vr = vs.handle(vreq);
+?. vr.result.content[0].text = 'q=x';
+?. vr.result.@has('structuredContent') = false;
+
+var vlist = vs.handle(new [jsonrpc: '2.0', id: 34, method: 'tools/list']);
+?. vlist.result.tools[0].annotations.readOnlyHint = true;
+?. vlist.result.tools[0].annotations.title = 'Need';
+
+// validation can be turned off per server
+vs.addTool('any', 'no schema enforcement when disabled', new [type: 'object', required: ['x']], anyArgs);
+vreq = '{"jsonrpc":"2.0","id":35,"method":"tools/call","params":{"name":"any","arguments":{}}}'.getJson(json: true);
+vr = vs.handle(vreq);
+?. vr.result.isError = true;
+vs.validateArgs = false;
+vr = vs.handle(vreq);
+?. vr.result.content[0].text = 'ran';
+
+// a text schema is parsed once at registration
+var ts = McpServer();
+ts.addTool('text', 'schema text', '{"type":"object","required":["a"]}', anyArgs);
+var tlist = ts.handle(new [jsonrpc: '2.0', id: 36, method: 'tools/list']);
+?. tlist.result.tools[0].inputSchema.type = 'object';
+?. tlist.result.tools[0].inputSchema.required[0] = 'a';
+
 // ---- resources / prompts
 fun resIndex(uri)
   result = 'index ' & uri;
