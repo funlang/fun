@@ -56,7 +56,6 @@
 | K-05 | 内核 | P3 | OPEN | `result` 由脚本手动初始化；重复调用会复用旧栈槽，新库入口需写 `result = nil` / `0` | `src/core/core.pas:1058`、`src/core/base.pas:980` |
 | D-02 | 数据 | P2 | OPEN | FD fixed-length binary 跨端退化为文本 | `art/notes/data-format-alignment.md` |
 | D-03 | 数据 | P2 | OPEN | 日期/时间跨端约定未统一 | `art/notes/data-format-alignment.md` |
-| D-04 | 数据 | P2 | OPEN | Fun `Int64` 超过 2^53 传给 JS 静默丢精度 | `art/notes/data-format-alignment.md` |
 | D-05 | 数据 | P3 | OPEN | FD/JSON 其余低风险一致性项 | `art/notes/data-format-alignment.md` |
 | P-02 | 平台 | P2 | OPEN | `lib-os` 全量 host 分派器未做 | `art/notes/library-port-plan.md` |
 | P-03 | 平台 | P2 | OPEN | `lib-message`/`lib-async`/`lib-jsasync` 仍依赖消息泵或线程 | `art/notes/linux-capabilities.md` |
@@ -82,6 +81,7 @@
 | P-17 | LoongArch64/riscv64 `fun-mt` | DONE | 交叉脚本支持 `FUN_THREADS=1`，两架构 qemu 下 `lib-worker-test` 72/72；CI 构建、测试并打包为 `fun-mt`。 |
 | S-04 | 站点 PHP 用 Fun 重写 | DONE | 页面与接口全部迁到 Fun，PHP-FPM 停用，nginx 反代旧 URL。 |
 | K-04 | 循环集合深拷贝递归溢出 | DONE | `CEnv` clone 栈 + `CSet.clone`；`fun/test/clone-cycle-test.fun` 覆盖。 |
+| D-04 | 跨 JS 大整数精度 | DONE | `lib-jsbox` 把超出 ±(2^53-1) 的 Fun `Int64` 转为十进制字符串，JS `BigInt` 结果同法返回；值精确，仅类型变为字符串。core FD/JSON 仍按宿主类型。 |
 | P-05 | 第二数据库后端：unixODBC | DONE | MySQL/PostgreSQL 等经 unixODBC 接入（与 P-11 同一交付）。 |
 | P-11 | unixODBC 后端 | DONE | `lib-ado-unx` 自动分派 `odbc:`/`DRIVER=`/`DSN=`；参数、事务、OpenSchema 齐全，CI 跑 `run-ado-odbc.sh`。 |
 | P-09 | LoongArch 解释器/标准库/汇编后端 | DONE | 交叉构建与 musl 全栈跑通；`lib-asm-loongarch64` 编码器经 GNU as 差分与 QEMU 验证。收尾见 P-16。 |

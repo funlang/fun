@@ -115,9 +115,10 @@ with a runtime error instead of being silently turned into `{}`.
 
 JSON numbers are IEEE-754 doubles. `NaN` and `Infinity` are serialized as
 `null` by `JSON.stringify`; return a string if the caller must distinguish
-them. Fun `Int64` values above 2^53 lose precision at the JSON boundary (the
-same caveat as ROADMAP D-04). Pass large identifiers, money in minor units, and
-64-bit hashes as decimal strings if the exact value matters.
+them. Fun `Int64` input outside `+/-(2^53-1)` is sent as a decimal string, and
+a JavaScript `BigInt` result is returned as a decimal string, so both
+directions keep exact values and only the type changes. Use `BigInt` for
+arithmetic that must exceed 2^53; ordinary `number` results follow IEEE-754.
 
 JSON has no cycle representation. A cyclic Fun collection is serialized with
 `"(Object)"` at the repeated node, so the JavaScript side sees a finite tree,

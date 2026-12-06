@@ -11,6 +11,10 @@
   关闭），超出时 `logs_truncated` 为 true。`lib-jsbox` 接受 `logs` 选项并返回
   这两个字段，agent 可以查看中间值而不必把它们塞进返回值。
 
+- `lib-jsbox` 不再丢大整数精度：超出 ±(2^53-1) 的 Fun `Int64` 以十进制字符串
+  传给 JavaScript，JS 的 `BigInt` 结果也以十进制字符串返回。值保持精确，只有
+  类型改变。D-04 在 jsbox 边界关闭；core 的 FD/JSON 仍按宿主数字类型。
+
 - `lib-mcp` 在调用 handler 前按 `inputSchema` 校验 tool 参数：不合法时返回
   `isError` 结果，文本给出第一个 path/keyword/message，并带
   `structuredContent.errors` 列表，方便 agent 重试；`McpServer.validateArgs

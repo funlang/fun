@@ -156,6 +156,53 @@ if _have then
     assert.contains(r.logs, 'undefined');
   });
 
+  test('jsbox: large Int64 inputs cross as decimal strings', {
+    var r = jsb.run(
+      'return [typeof input.id, input.id, typeof input.neg, input.neg, ' &
+      'typeof input.n, input.n];',
+      [id: 9007199254740993, neg: -9007199254740993, n: 42]
+    );
+    assert.is_true(r.ok);
+    assert.equal(r.value[0], 'string');
+    assert.equal(r.value[1], '9007199254740993');
+    assert.equal(r.value[2], 'string');
+    assert.equal(r.value[3], '-9007199254740993');
+    assert.equal(r.value[4], 'number');
+    assert.equal(r.value[5], 42);
+  });
+
+  test('jsbox: safe integer boundary stays numeric', {
+    var r = jsb.run(
+      'return [typeof input.max, input.max, typeof input.min, input.min];',
+      [max: 9007199254740991, min: -9007199254740991]
+    );
+    assert.is_true(r.ok);
+    assert.equal(r.value[0], 'number');
+    assert.equal(r.value[1], 9007199254740991);
+    assert.equal(r.value[2], 'number');
+    assert.equal(r.value[3], -9007199254740991);
+  });
+
+  test('jsbox: BigInt results become decimal strings', {
+    var r = jsb.run(
+      'return {n: 123456789012345678901234567890n, nested: [1n, {x: 2n}]};',
+      nil
+    );
+    assert.is_true(r.ok);
+    assert.equal(r.value.n, '123456789012345678901234567890');
+    assert.equal(r.value.nested[0], '1');
+    assert.equal(r.value.nested[1].x, '2');
+  });
+
+  test('jsbox: cyclic input remains finite', {
+    var a = new [];
+    a.@add(1);
+    a.@add(a);
+    var r = jsb.run('return input.length;', a);
+    assert.is_true(r.ok);
+    assert.equal(r.value, 2);
+  });
+
   test('jsbox: eval and Function stay inside the sandbox', {
     var r = jsb.run(
       'return [eval("typeof require"), new Function("return typeof process")()];',
@@ -256,9 +303,6 @@ if _have then
   });
 
   test('jsbox: non-JSON results are rejected', {
-    var b = jsb.run('return 1n', nil);
-    assert.is_false(b.ok);
-    assert.equal(b.error.kind, 'runtime');
     var c = jsb.run('var a = {}; a.self = a; return a;', nil);
     assert.is_false(c.ok);
     assert.equal(c.error.kind, 'runtime');

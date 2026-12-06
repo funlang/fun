@@ -47,6 +47,12 @@
 // Error kinds: syntax, runtime, timeout, oom, output_limit, input_limit,
 // worker, protocol, internal. Syntax/runtime errors carry 1-based line and
 // column numbers so a model can repair the script.
+//
+// Large integers: JSON numbers are IEEE-754 doubles, so a Fun Int64 outside
+// +/-(2^53-1) is sent to JavaScript as a decimal string, and a JavaScript
+// BigInt result comes back as a decimal string. The value stays exact; only
+// its type changes (number -> string). Use BigInt in the script when the
+// arithmetic itself must exceed 2^53.
 
 use 'process.fun';
 use 'lib-path.fun';
@@ -62,6 +68,9 @@ var _JB_MAX_MEMORY = 64 * 1024 * 1024;
 var _JB_MAX_OUTPUT = 4 * 1024 * 1024;
 var _JB_MAX_LOGS = 1024 * 1024;
 var _JB_MAX_CODE = 4 * 1024 * 1024;
+var _JB_SAFE_INT = 9007199254740991;   // 2^53 - 1
+var _JB_SAFE_MIN = -9007199254740991;
+var _JB_JSON_DEPTH = 200;
 
 fun _jbOpt(opts, name, def)
   result = def;
@@ -83,6 +92,55 @@ fun _jbClamp(v, def, lo, hi)
   if v < lo then result = lo; return; end if;
   if v > hi then result = hi; return; end if;
   result = v;
+end fun;
+
+fun _jbIsColl(v)
+  result = false;
+  try
+    result = not v.eq(v);
+  except
+    result = true;
+  end try;
+end fun;
+
+// JSON numbers are IEEE-754 doubles, so an Int64 outside +/-(2^53-1) would
+// silently round on the JavaScript side. Send those as decimal strings
+// instead: the value stays exact and only its JavaScript type changes.
+// The depth cap keeps a cyclic collection finite; @toJson still prints its
+// usual "(Object)" marker at the repeated node.
+fun _jbJsonize(v, depth)
+  if v.eq(nil) then result = nil; return; end if;
+  if v.type() = 3 then
+    if v > _JB_SAFE_INT or v < _JB_SAFE_MIN then result = '' & v; else result = v; end if;
+    return;
+  end if;
+  if not _jbIsColl(v) then result = v; return; end if;
+  if depth >= _JB_JSON_DEPTH then result = v; return; end if;
+
+  var n = 0;
+  try
+    n = v.@count();
+  except
+    result = v;
+    return;
+  end try;
+
+  var isMap = false;
+  if n = 0 then
+    if v.@toJson(json: true) = '{}' then isMap = true; end if;
+  else
+    v.@each((x, k){ if k <> '' then isMap = true; end if; });
+  end if;
+
+  if isMap then
+    var m = '{}'.getJson(json: true);
+    v.@each((x, k){ m[k] = _jbJsonize(x, depth + 1); });
+    result = m;
+  else
+    var a = new [];
+    v.@each((x, k){ a.@add(_jbJsonize(x, depth + 1)); });
+    result = a;
+  end if;
 end fun;
 
 fun _jbError(kind, name, message, retryable)
@@ -159,7 +217,7 @@ fun run(code, input, opts)
     protocol: 1,
     op: 'eval',
     code: code,
-    input: input,
+    input: _jbJsonize(input, 0),
     limits: new [
       timeout_ms: timeout,
       memory_bytes: memory,

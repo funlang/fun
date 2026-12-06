@@ -330,6 +330,20 @@ static JSValue js_log(JSContext *ctx, JSValueConst this_val, int argc,
     return JS_UNDEFINED;
 }
 
+// JSON.stringify replacer: BigInt has no JSON number form, but its decimal
+// text is exact and round-trips as a string. Only the type changes; nested
+// BigInts are covered because the replacer runs for every value.
+static JSValue js_json_replacer(JSContext *ctx, JSValueConst this_val,
+                                int argc, JSValueConst *argv)
+{
+    (void)this_val;
+    if (argc >= 2 && JS_IsBigInt(argv[1]))
+        return JS_ToString(ctx, argv[1]);
+    if (argc >= 2)
+        return JS_DupValue(ctx, argv[1]);
+    return JS_UNDEFINED;
+}
+
 static void cap_utf8(char **ps, size_t cap)
 {
     char *s = *ps;
@@ -1262,7 +1276,16 @@ int main(int argc, char **argv)
 
     JSValue json = JS_UNDEFINED;
     if (!JS_IsUndefined(ret)) {
-        json = JS_JSONStringify(ctx, ret, JS_UNDEFINED, JS_UNDEFINED);
+        JSValue replacer = JS_NewCFunction(ctx, js_json_replacer, "replacer", 2);
+        if (JS_IsException(replacer)) {
+            capture_exception(ctx, 0, &dl, &e);
+            JS_FreeValue(ctx, ret);
+            JS_FreeContext(ctx);
+            JS_FreeRuntime(rt);
+            goto done;
+        }
+        json = JS_JSONStringify(ctx, ret, replacer, JS_UNDEFINED);
+        JS_FreeValue(ctx, replacer);
     }
     if (JS_IsException(json)) {
         capture_exception(ctx, 0, &dl, &e);

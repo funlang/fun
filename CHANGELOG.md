@@ -12,6 +12,12 @@ This project records notable changes in the style of [Keep a Changelog](https://
   `lib-jsbox` accepts the `logs` option and returns both fields, so an agent
   can inspect intermediate values without packing them into the result.
 
+- `lib-jsbox` no longer loses precision on large integers: a Fun `Int64`
+  outside `+/-(2^53-1)` is passed to JavaScript as a decimal string, and a
+  JavaScript `BigInt` result is returned as a decimal string. The value stays
+  exact and only the type changes. This closes ROADMAP D-04 for the jsbox
+  boundary; core JSON/FD still follows the host number type.
+
 - `lib-mcp` validates tool arguments against `inputSchema` before calling the
   handler: a violation returns an `isError` result with the first
   path/keyword/message and a `structuredContent.errors` list, so an agent can
