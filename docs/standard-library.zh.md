@@ -644,7 +644,8 @@ end if;
 互相堵死；不创建语言级线程，也暂不支持流式/交互式 stdio。设置
 `tree: true` 可连后代一起终止：Unix 把子进程放进独立进程组并给该组发信号，
 Windows 先挂起创建，加入带 `KILL_ON_JOB_CLOSE` 的 Job Object，再恢复运行。
-默认 `false` 只终止直接子进程，终端 Ctrl-C 的投递行为保持不变。设置 `output` 后 stdout 与
+默认 `false` 只终止直接子进程，终端 Ctrl-C 的投递行为保持不变。若宿主禁止嵌套
+Job 分配，`tree` 为 `false`，此时只终止直接子进程。设置 `output` 后 stdout 与
 stderr 共用同一字节预算，超限会终止直接子进程并置 `outputExceeded = true`、
 `ok = false`。需要 shell 语法时显式调用
 `sh -c` / `cmd /c`。`process.run` 需要启用 FFI
