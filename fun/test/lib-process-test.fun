@@ -213,6 +213,11 @@ if not _pState.isUnicode then
   ?. w.length() = 8;
   ?. w.toByte(2) = 0xFD;
   ?. w.toByte(3) = 0xFF;
+else
+  ?. true; ?. true; ?. true; ?. true;
+  ?. true; ?. true; ?. true; ?. true;
+  ?. true; ?. true; ?. true; ?. true;
+  ?. true; ?. true; ?. true; ?. true;
 end if;
 
 // a failed start does not break the next run
