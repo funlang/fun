@@ -120,7 +120,7 @@ if win then
   ?. true; ?. true; ?. true; ?. true; ?. true;
   ?. true; ?. true; ?. true; ?. true; ?. true;
   ?. true; ?. true; ?. true; ?. true; ?. true;
-  ?. true; ?. true; ?. true; ?. true;
+  ?. true; ?. true; ?. true; ?. true; ?. true;
 else
   var h = process.start('/bin/cat', [], [tree: true]);
   ?. h.pid() > 0;
