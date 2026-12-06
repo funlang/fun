@@ -31,7 +31,7 @@
 
 | ID | 事项 | 状态 | 优先级 | 验收 | 关联 |
 |---|---|---|---|---|---|
-| S-09 | 流式/交互式子进程 stdio | OPEN | P2 | Unix `process.start` 句柄已交付（write/read/poll/wait/kill/close）；剩余 Windows 交互式 stdin（临时文件改为重叠命名管道或线程），Unicode 见 S-13 | `fun/lib/process.fun`、`docs/standard-library.zh.md` 的子进程一节 |
+| S-09 | 流式/交互式子进程 stdio | OPEN | P2 | Unix `process.start` 句柄已交付（write/read/poll/wait/kill/close），Linux/macOS CI 通过；剩余 Windows 交互式 stdin（临时文件改为重叠命名管道或线程），Unicode 见 S-13 | `fun/lib/process.fun`、`docs/standard-library.zh.md` 的子进程一节 |
 
 ## 3. 以后 (LATER)
 
@@ -40,7 +40,7 @@
 | S-03 | `#!fun` 经 tcc 编译 | DEFERRED | P2 | 先做数值/字符串/函数/控制流子集，再做模块导入 | `art/notes/todo.md` |
 | S-05 | create-fun-app 脚手架 | OPEN | P3 | Fun 后端 + z-data 前端 + 一体发布 | `art/notes/todo.md` |
 | S-07 | funcally AI agent | OPEN | P3 | 基于沙箱、CLI、HTTP 的 agent | `art/notes/todo.md` |
-| S-13 | Windows Unicode 子进程命令行 | OPEN | P3 | 已改为 `CreateProcessW`/`CreateFileW` + UTF-8→UTF-16，命令、参数、`cwd`、临时路径覆盖；待 Windows CI 与非 ASCII 实测 | `fun/lib/process.fun`、`docs/standard-library.zh.md` 的子进程一节 |
+| S-13 | Windows Unicode 子进程命令行 | OPEN | P3 | 已改为 `CreateProcessW`/`CreateFileW` + UTF-8→UTF-16，命令、参数、`cwd`、临时路径覆盖；Windows x64 CI 的进程与 UTF-16 编码测试已通过，32 位 Unicode/Delphi 与非 ASCII 端到端仍待人工 | `fun/lib/process.fun`、`docs/standard-library.zh.md` 的子进程一节 |
 
 ## 4. 技术债台账
 
