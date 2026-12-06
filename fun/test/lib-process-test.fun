@@ -141,6 +141,29 @@ else
   ?. r.stdout = 'before';
 end if;
 
+// tree:true terminates descendants on timeout
+if win then
+  r = process.run('cmd.exe', ['/d', '/c', 'echo tree'], [tree: true]);
+  ?. r.ok;
+  ?. r.stdout.subpos('tree') >= 0;
+  ?. r.timedOut = false;
+  ?. r.tree;
+else
+  var treeFile = '/tmp/fun-tree-test.txt';
+  process.run('/bin/sh', ['-c', 'rm -f ' & treeFile]);
+  r = process.run('/bin/sh',
+                  ['-c', '(sleep 1; echo late > ' & treeFile & ') & wait'],
+                  [timeout: 300, tree: true]);
+  ?. r.ok = false;
+  ?. r.timedOut;
+  process.run('/bin/sleep', ['1.4']);
+  var late = false;
+  try treeFile.load(); late = true; except end try;
+  ?. late = false;
+  ?. r.tree;
+  process.run('/bin/sh', ['-c', 'rm -f ' & treeFile]);
+end if;
+
 // large output crosses the pipe buffer
 if win then
   r = process.run('cmd.exe', ['/d', '/c', 'for /L %i in (1,1,20000) do @echo x']);

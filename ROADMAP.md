@@ -43,7 +43,6 @@
 | S-09 | 流式/交互式子进程 stdio | OPEN | P2 | 管道交给子进程并边跑边读写；进程树终止见 S-12，Windows Unicode 见 S-13 | `docs/standard-library.zh.md` 的子进程一节 |
 | S-10 | jsbox 网络与挂载隔离 | OPEN | P2 | Linux bubblewrap/nsjail 网络与挂载隔离（S-02 剩余） | `src/prj/fun/jsbox/README.md` |
 | S-11 | jsbox Windows/macOS 沙箱验证 | OPEN | P2 | Job Object / sandbox profile 的 CI 与真机验证（S-02 剩余） | `src/prj/fun/jsbox/README.md` |
-| S-12 | 子进程树终止 | OPEN | P2 | Unix 进程组 / Windows Job Object 终止整棵进程树（S-09 剩余） | `docs/standard-library.zh.md` 的子进程一节 |
 | S-13 | Windows Unicode 子进程命令行 | OPEN | P3 | 命令行走宽字符并正确转义（S-09 剩余） | `docs/standard-library.zh.md` 的子进程一节 |
 
 ## 4. 技术债台账
@@ -82,6 +81,7 @@
 | S-04 | 站点 PHP 用 Fun 重写 | DONE | 页面与接口全部迁到 Fun，PHP-FPM 停用，nginx 反代旧 URL。 |
 | K-04 | 循环集合深拷贝递归溢出 | DONE | `CEnv` clone 栈 + `CSet.clone`；`fun/test/clone-cycle-test.fun` 覆盖。 |
 | D-04 | 跨 JS 大整数精度 | DONE | `lib-jsbox` 把超出 ±(2^53-1) 的 Fun `Int64` 转为十进制字符串，JS `BigInt` 结果同法返回；值精确，仅类型变为字符串。core FD/JSON 仍按宿主类型。 |
+| S-12 | 子进程树终止 | DONE | `process.run(tree: true)`：Unix 独立进程组 + 组信号；Windows 挂起创建 + `KILL_ON_JOB_CLOSE` Job Object + 恢复。默认关闭以保留原信号语义；`lib-process-test` 与本体 `fun_run` 已使用。 |
 | P-05 | 第二数据库后端：unixODBC | DONE | MySQL/PostgreSQL 等经 unixODBC 接入（与 P-11 同一交付）。 |
 | P-11 | unixODBC 后端 | DONE | `lib-ado-unx` 自动分派 `odbc:`/`DRIVER=`/`DSN=`；参数、事务、OpenSchema 齐全，CI 跑 `run-ado-odbc.sh`。 |
 | P-09 | LoongArch 解释器/标准库/汇编后端 | DONE | 交叉构建与 musl 全栈跑通；`lib-asm-loongarch64` 编码器经 GNU as 差分与 QEMU 验证。收尾见 P-16。 |

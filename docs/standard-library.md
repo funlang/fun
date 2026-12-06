@@ -715,9 +715,10 @@ end if;
 shell. Trailing arguments are optional; pass `nil` or an empty list for no
 arguments. Options are `stdin` (a string; default `''`), `cwd` (empty
 inherits the current directory), and `timeout` in milliseconds (`nil`/`0`
-means no timeout), and `output` in bytes (`nil`/`0` means unlimited).
+means no timeout), and `output` in bytes (`nil`/`0` means unlimited), and
+`tree` (boolean, default `false`; see below).
 The returned object has `ok`, `exitCode`, `signal`, `timedOut`, `outputExceeded`,
-`stdout`, and `stderr`. A non-zero exit is a normal result; a command that
+`tree` (whether tree termination is armed), `stdout`, and `stderr`. A non-zero exit is a normal result; a command that
 cannot start raises.
 On Unix a signal exit reports a negative `exitCode` (for example `-15`) and the
 signal number; Windows reports the process exit code and `signal` is `nil`.
@@ -725,11 +726,15 @@ stdout and stderr are captured separately as raw bytes; input/output are not
 encoded or line-ending translated.
 
 The call blocks until the child exits or the timeout expires. On timeout the
-direct child is terminated and waited for, and the result has `timedOut = true`
+child is terminated and waited for, and the result has `timedOut = true`
 and `ok = false`. The implementation uses a single-threaded stdio pump, so
 stdout and stderr cannot deadlock each other; it does not create language
-threads, does not kill the whole process tree, and does not provide streaming
-or interactive stdio yet. When `output` is set, stdout and
+threads and does not provide streaming or interactive stdio yet. Set
+`tree: true` to terminate descendants too: Unix puts the child in its own
+process group and signals that group, and Windows creates the process
+suspended, assigns it to a Job Object with `KILL_ON_JOB_CLOSE`, then resumes
+it. The default (`false`) signals only the direct child, so terminal Ctrl-C
+delivery is unchanged. When `output` is set, stdout and
 stderr share one byte budget; exceeding it terminates the direct child and
 sets `outputExceeded = true` and `ok = false`. Use `sh -c` / `cmd /c` explicitly
 when shell syntax is required. `process.run` needs an FFI-enabled build. On Windows

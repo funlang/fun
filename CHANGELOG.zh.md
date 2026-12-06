@@ -6,6 +6,12 @@
 
 ## [Unreleased]
 
+- `process.run` 新增 `tree: true`：超时或输出超限时终止整棵进程树。Unix 把子
+  进程放进独立进程组并给该组发信号；Windows 先挂起创建，加入带
+  `KILL_ON_JOB_CLOSE` 的 Job Object，再恢复运行，后代无法在挂接前逃逸。默认
+  `false` 仍只终止直接子进程，终端 Ctrl-C 的投递行为不变。本体 `fun_run`
+  工具已启用。
+
 - `fun-jsbox` 新增有界的 `log(...)` 诊断通道：日志文本放在响应 `logs` 字段
   （不写 worker 的 stdout），由 `limits.logs_bytes` 限制（默认 8 KiB，0 表示
   关闭），超出时 `logs_truncated` 为 true。`lib-jsbox` 接受 `logs` 选项并返回

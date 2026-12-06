@@ -6,6 +6,13 @@ This project records notable changes in the style of [Keep a Changelog](https://
 
 ## [Unreleased]
 
+- `process.run` accepts `tree: true` to terminate the whole process tree on
+  timeout or output overflow. Unix puts the child in its own process group and
+  signals that group. Windows creates the child suspended, assigns it to a
+  `KILL_ON_JOB_CLOSE` Job Object, then resumes it, so descendants cannot escape
+  assignment. The default (`false`) still signals only the direct child, which
+  keeps terminal Ctrl-C delivery unchanged. The ontology `fun_run` tool opts in.
+
 - `fun-jsbox` exposes a bounded `log(...)` diagnostic channel. Logged text is
   returned in the response `logs` field (never on the worker's stdout), capped
   by `limits.logs_bytes` (default 8 KiB, 0 disables) with `logs_truncated`.

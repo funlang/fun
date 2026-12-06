@@ -105,7 +105,7 @@ fun runSource(code, stdin, timeoutMs, wrap)
     src = 'fun __mcp_check__()' & 10.toChar() & code & 10.toChar() & 'end fun;' & 10.toChar();
   end if;
   f.save(src);
-  var r = process.run(0.arg(), [f], [timeout: timeoutMs or 8000, cwd: REPO, stdin: stdin or '']);
+  var r = process.run(0.arg(), [f], [timeout: timeoutMs or 8000, cwd: REPO, stdin: stdin or '', tree: true]);
   fs.removeAll(d);
   result = r;
 end fun;

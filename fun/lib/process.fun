@@ -57,7 +57,13 @@ var _pState = new [
   getTempName: nil,
   createFile: nil,
   setFilePointer: nil,
-  deleteFile: nil
+  deleteFile: nil,
+  setpgid: nil,
+  createJob: nil,
+  setJobInfo: nil,
+  assignJob: nil,
+  terminateJob: nil,
+  resumeThread: nil
 ];
 
 fun _pHost()
@@ -97,6 +103,11 @@ fun _pBind()
       _pState.createFile = 'kernel32'.getapi('CreateFileA', 'iiiiiii:p');
       _pState.setFilePointer = 'kernel32'.getapi('SetFilePointer', 'iiii:i');
       _pState.deleteFile = 'kernel32'.getapi('DeleteFileA', 'i:i');
+      _pState.createJob = 'kernel32'.getapi('CreateJobObjectA', 'ii:p');
+      _pState.setJobInfo = 'kernel32'.getapi('SetInformationJobObject', 'iiii:i');
+      _pState.assignJob = 'kernel32'.getapi('AssignProcessToJobObject', 'ii:i');
+      _pState.terminateJob = 'kernel32'.getapi('TerminateJobObject', 'ii:i');
+      _pState.resumeThread = 'kernel32'.getapi('ResumeThread', 'ii:i');
     else
       var lib = 'libc.so.6';
       if _pState.isMac then lib = 'libSystem.B.dylib'; end if;
@@ -107,6 +118,7 @@ fun _pBind()
       _pState.execvp = lib.getapi('execvp', 'pp:i');
       _pState.waitpid = lib.getapi('waitpid', 'ipi:i');
       _pState.kill = lib.getapi('kill', 'ii:i');
+      _pState.setpgid = lib.getapi('setpgid', 'iii:i');
       _pState.exitNow = lib.getapi('_exit', 'i:');
       _pState.fcntl = lib.getapi('fcntl', 'iii:i', variadic: 2);
       _pState.poll = lib.getapi('poll', 'iii:i');
@@ -264,7 +276,7 @@ fun _pCheckOpts(opts)
     opts.@each((v, k){
       if k = nil or k = '' then
         listish = true;
-      elsif k <> 'stdin' and k <> 'cwd' and k <> 'timeout' and k <> 'output' then
+      elsif k <> 'stdin' and k <> 'cwd' and k <> 'timeout' and k <> 'output' and k <> 'tree' then
         bad = k;
       end if;
     });
@@ -377,6 +389,7 @@ class _PUnix()
   var maxOut = 0;
   var outBytes = 0;
   var outputExceeded = false;
+  var tree = false;
 
   fun appendCapped(s, isErr)
     if this.maxOut <= 0 then
@@ -497,7 +510,7 @@ class _PUnix()
         if this.outputExceeded and not this.exited then
           // The cap is a hard stop, not just a buffer limit: kill the child so
           // it cannot keep producing output while we drain.
-          _pState.kill(this.pid, 9);
+          _pUnixKill(this.pid, this.tree);
         end if;
 
         if not this.exited then
@@ -514,7 +527,7 @@ class _PUnix()
 
         if timeout <> nil and timeout > 0 and not this.exited then
           if _pUnixNow() - this.startMs >= timeout then
-            _pState.kill(this.pid, 9);
+            _pUnixKill(this.pid, this.tree);
             this.timedOut = true;
             exit;
           end if;
@@ -561,7 +574,7 @@ class _PUnix()
       end if;
     finally
       if not this.exited and this.waitErr < 0 then
-        _pState.kill(this.pid, 9);
+        _pUnixKill(this.pid, this.tree);
         var st = 0.toChar().x(4);
         loop
           var w = _pState.waitpid(this.pid, st.toNum(-1), 0);
@@ -582,6 +595,7 @@ class _PUnix()
       signal: r.signal,
       timedOut: this.timedOut,
       outputExceeded: this.outputExceeded,
+      tree: this.tree,
       stdout: this.outText,
       stderr: this.errText
     ];
@@ -594,6 +608,12 @@ fun _pUnixNow()
   result = _pPtrAt(tv, 0) * 1000 + _pPtrAt(tv, _pState.ptrBytes) div 1000;
 end fun;
 
+// With `tree`, the child leads its own process group and a negative pid
+// signals the whole group. Without it, only the direct child is signalled.
+fun _pUnixKill(pid, tree)
+  if tree then _pState.kill(0 - pid, 9); else _pState.kill(pid, 9); end if;
+end fun;
+
 fun _pRunUnix(name, args, opts)
   var input = _pOpt(opts, 'stdin');
   if input = nil then input = ''; elsif input.type() <> 8 then raise 'process: stdin must be a string'; end if;
@@ -604,6 +624,7 @@ fun _pRunUnix(name, args, opts)
   if timeout = nil then timeout = 0; elsif timeout.type() <> 3 or timeout < 0 then raise 'process: timeout must be a non-negative integer'; end if;
   var output = _pOpt(opts, 'output');
   if output = nil then output = 0; elsif output.type() <> 3 or output < 0 then raise 'process: output must be a non-negative integer'; end if;
+  var tree = _pOpt(opts, 'tree') = true;
 
   var ps = _pUnixPipes();
   var pin = ps[0];
@@ -622,8 +643,11 @@ fun _pRunUnix(name, args, opts)
     raise 'process: fork failed (' & _pErrnoText(e) & ')';
   end if;
 
+  if tree then _pState.setpgid(pid, pid); end if;
+
   if pid = 0 then
     _pUnixClose(pin[1]); _pUnixClose(pout[0]); _pUnixClose(perr[0]); _pUnixClose(perr2[0]);
+    if tree then _pState.setpgid(0, 0); end if;
     var e = 0;
     if _pState.dup2(pin[0], 0) < 0 then e = _pErrnoValue(); _pUnixWriteErr(perr2[1], e); _pState.exitNow(127); end if;
     if _pState.dup2(pout[1], 1) < 0 then e = _pErrnoValue(); _pUnixWriteErr(perr2[1], e); _pState.exitNow(127); end if;
@@ -660,13 +684,13 @@ fun _pRunUnix(name, args, opts)
     if pr < 0 then
       var pe = _pErrnoValue();
       if pe = 4 then next; end if;
-      _pState.kill(pid, 9);
+      _pUnixKill(pid, tree);
       _pUnixClose(perr2[0]); _pUnixClose(pin[1]); _pUnixClose(pout[0]); _pUnixClose(perr[0]);
       var st0 = 0.toChar().x(4);
       _pState.waitpid(pid, st0.toNum(-1), 0);
       raise 'process: start failed (' & name & '): ' & _pErrnoText(pe);
     elsif pr = 0 then
-      _pState.kill(pid, 9);
+      _pUnixKill(pid, tree);
       var st1 = 0.toChar().x(4);
       _pState.waitpid(pid, st1.toNum(-1), 0);
       _pUnixClose(perr2[0]); _pUnixClose(pin[1]); _pUnixClose(pout[0]); _pUnixClose(perr[0]);
@@ -676,7 +700,7 @@ fun _pRunUnix(name, args, opts)
     if en >= 0 then exit; end if;
     var re = _pErrnoValue();
     if re = 4 or re = 11 or re = 35 then next; end if;
-    _pState.kill(pid, 9);
+    _pUnixKill(pid, tree);
     _pUnixClose(perr2[0]); _pUnixClose(pin[1]); _pUnixClose(pout[0]); _pUnixClose(perr[0]);
     var st2 = 0.toChar().x(4);
     _pState.waitpid(pid, st2.toNum(-1), 0);
@@ -700,6 +724,7 @@ fun _pRunUnix(name, args, opts)
   p.errFd = perr[0];
   p.inData = input;
   p.maxOut = output;
+  p.tree = tree;
   try
     p.pump(timeout);
     result = p.result();
@@ -870,9 +895,34 @@ fun _pWinStdinFile(input)
   result = h;
 end fun;
 
+// Put the child in a job with KILL_ON_JOB_CLOSE. The process is created
+// suspended, so it cannot spawn anything before assignment. A refusal (for
+// example a restrictive outer job) returns 0 and the caller falls back to
+// terminating the direct process.
+fun _pWinJob(hProcess)
+  var job = _pState.createJob(0, 0);
+  if job = nil or job = 0 then result = 0; return; end if;
+  var n = 112;                          // JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+  if _pState.ptrBytes = 8 then n = 144; end if;
+  var info = 0.toChar().x(n);
+  _pWrite32(info, 16, 0x2000);          // LimitFlags: KILL_ON_JOB_CLOSE
+  if _pState.setJobInfo(job, 9, info.toNum(-1), n) = 0 then
+    _pWinClose(job);
+    result = 0;
+    return;
+  end if;
+  if _pState.assignJob(job, hProcess) = 0 then
+    _pWinClose(job);
+    result = 0;
+    return;
+  end if;
+  result = job;
+end fun;
+
 class _PWin()
   var hProcess = 0;
   var hThread = 0;
+  var job = 0;
   var outH = 0;
   var errH = 0;
   var outText = '';
@@ -905,8 +955,18 @@ class _PWin()
     if this.outH <> 0 then _pWinClose(this.outH); this.outH = 0; end if;
     if this.errH <> 0 then _pWinClose(this.errH); this.errH = 0; end if;
     if this.hProcess <> 0 then _pWinClose(this.hProcess); this.hProcess = 0; end if;
+    // KILL_ON_JOB_CLOSE takes any remaining descendants with it.
+    if this.job <> 0 then _pWinClose(this.job); this.job = 0; end if;
     this.outOpen = false;
     this.errOpen = false;
+  end fun;
+
+  fun kill()
+    if this.job <> 0 then
+      _pState.terminateJob(this.job, 1);
+    elsif this.hProcess <> 0 then
+      _pState.terminate(this.hProcess, 1);
+    end if;
   end fun;
 
   fun readChunk(h)
@@ -960,7 +1020,7 @@ class _PWin()
         end if;
 
         if this.outputExceeded and not this.exited then
-          _pState.terminate(this.hProcess, 1);
+          this.kill();
         end if;
 
         var w = _pState.waitSingle(this.hProcess, 0);
@@ -980,7 +1040,7 @@ class _PWin()
         if timeout <> nil and timeout > 0 and not this.exited then
           var elapsed = (_pState.getTick() - this.startMs) bit and 0xffffffff;
           if elapsed >= timeout then
-            _pState.terminate(this.hProcess, 1);
+            this.kill();
             this.timedOut = true;
             exit;
           end if;
@@ -1037,7 +1097,7 @@ class _PWin()
       end if;
     finally
       if not this.exited then
-        _pState.terminate(this.hProcess, 1);
+        this.kill();
         _pState.waitSingle(this.hProcess, 5000);
       end if;
       this.close();
@@ -1051,6 +1111,7 @@ class _PWin()
       signal: nil,
       timedOut: this.timedOut,
       outputExceeded: this.outputExceeded,
+      tree: this.job <> 0,
       stdout: this.outText,
       stderr: this.errText
     ];
@@ -1067,6 +1128,7 @@ fun _pRunWin(name, args, opts)
   if timeout = nil then timeout = 0; elsif timeout.type() <> 3 or timeout < 0 then raise 'process: timeout must be a non-negative integer'; end if;
   var output = _pOpt(opts, 'output');
   if output = nil then output = 0; elsif output.type() <> 3 or output < 0 then raise 'process: output must be a non-negative integer'; end if;
+  var tree = _pOpt(opts, 'tree') = true;
 
   var fin = _pWinStdinFile(input);
   var ps = nil;
@@ -1097,7 +1159,10 @@ fun _pRunWin(name, args, opts)
     cdbuf = _pByteData(cwd) & 0.toChar();
     cd = cdbuf.toNum(-1);
   end if;
-  var ok = _pState.createProcess(0, cmd, 0, 0, 1, 0, 0, cd, si.toNum(-1), pi.toNum(-1));
+  // CREATE_SUSPENDED keeps the child from spawning before the job is assigned.
+  var flags = 0;
+  if tree then flags = 4; end if;
+  var ok = _pState.createProcess(0, cmd, 0, 0, 1, flags, 0, cd, si.toNum(-1), pi.toNum(-1));
   if ok = 0 then
     var e = _pState.getLastError();
     _pWinClose(fin);
@@ -1109,6 +1174,8 @@ fun _pRunWin(name, args, opts)
   var p = _PWin();
   p.hProcess = _pPtrAt(pi, 0);
   p.hThread = _pPtrAt(pi, _pState.ptrBytes);
+  if tree then p.job = _pWinJob(p.hProcess); end if;
+  if tree then _pState.resumeThread(p.hThread); end if;
   _pWinClose(p.hThread);
   p.hThread = 0;
   p.outH = pout[0];
