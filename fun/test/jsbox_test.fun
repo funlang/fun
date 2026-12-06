@@ -60,6 +60,10 @@ if _have then
     if not expect.eq(nil) and expect.eq('1') then
       assert.is_true(r.sandbox.seccomp);
     end if;
+    var expectKind = env.get('FUN_JSBOX_EXPECT_SANDBOX');
+    if expectKind <> nil and expectKind <> '' then
+      assert.equal(r.sandbox.kind, expectKind);
+    end if;
   });
 
   test('jsbox: syntax error has line and column', {
