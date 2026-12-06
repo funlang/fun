@@ -156,7 +156,7 @@ else
   ?. bad;
   ?. h3.close();
 
-  var h4 = process.start('/bin/sh', ['-c', 'sleep 10']);
+  var h4 = process.start('/bin/sleep', ['10']);
   ?. h4.kill();
   var kr = h4.wait(2000);
   ?. kr.ok = false;
