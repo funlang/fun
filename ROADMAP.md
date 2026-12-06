@@ -31,7 +31,7 @@
 
 | ID | 事项 | 状态 | 优先级 | 验收 | 关联 |
 |---|---|---|---|---|---|
-| S-09 | 流式/交互式子进程 stdio | OPEN | P2 | Unix `process.start` 句柄已交付（write/read/poll/wait/kill/close），Linux/macOS CI 通过；剩余 Windows 交互式 stdin（临时文件改为重叠命名管道或线程），Unicode 见 S-13 | `fun/lib/process.fun`、`docs/standard-library.zh.md` 的子进程一节 |
+| S-14 | Windows 交互式子进程 stdio | OPEN | P2 | `process.start` 的 Windows 实现：stdin 从临时文件改为重叠命名管道或独立写线程，提供与 Unix 相同的 write/read/poll/wait 语义 | `fun/lib/process.fun`，S-09 |
 
 ## 3. 以后 (LATER)
 
@@ -40,7 +40,8 @@
 | S-03 | `#!fun` 经 tcc 编译 | DEFERRED | P2 | 先做数值/字符串/函数/控制流子集，再做模块导入 | `art/notes/todo.md` |
 | S-05 | create-fun-app 脚手架 | OPEN | P3 | Fun 后端 + z-data 前端 + 一体发布 | `art/notes/todo.md` |
 | S-07 | funcally AI agent | OPEN | P3 | 基于沙箱、CLI、HTTP 的 agent | `art/notes/todo.md` |
-| S-13 | Windows Unicode 子进程命令行 | OPEN | P3 | 已改为 `CreateProcessW`/`CreateFileW` + UTF-8→UTF-16，命令、参数、`cwd`、临时路径覆盖；Windows x64 CI 的进程与 UTF-16 编码测试已通过，32 位 Unicode/Delphi 与非 ASCII 端到端仍待人工 | `fun/lib/process.fun`、`docs/standard-library.zh.md` 的子进程一节 |
+| S-15 | Windows 32 位 Unicode/Delphi 与非 ASCII 端到端 | OPEN | P3 | 人工验证 Delphi/Win32 宽字符命令行；补非 ASCII 参数、`cwd`、可执行路径的 Windows 端到端用例 | `fun/lib/process.fun`，S-13 |
+| S-16 | jsbox nsjail/无 bwrap 路径 | OPEN | P3 | 在 Linux 上提供不依赖宿主机 bubblewrap 的网络/挂载隔离，或接入 nsjail；保持失败可见与自动回退 | `src/prj/fun/jsbox/README.md`，S-10 |
 
 ## 4. 技术债台账
 
@@ -72,7 +73,9 @@
 | ID | 事项 | 状态 | 说明 |
 |---|---|---|---|
 | S-02 | jsbox 沙箱运行器 | DONE | `fun-jsbox` 为唯一沙箱边界；Linux seccomp-bpf、Windows Job Object、macOS sandbox profile、桥接与测试已交付。剩余拆 S-10/S-11。 |
-| S-10 | jsbox 网络与挂载隔离 | DONE | `lib-jsbox` 在 Linux 默认经 bubblewrap `--unshare-all --ro-bind / /` 运行 worker，网络/PID/IPC/UTS/cgroup 命名空间加只读根；`isolation` 选项与 `sandbox.isolation` 报告、自动回退和测试已落地。剩余 nsjail/无 bwrap 路径。 |
+| S-09 | 流式/交互式子进程 stdio（Unix） | DONE | `process.start` 提供 `pid`/`write`/`closeStdin`/非阻塞 `read`/`readErr`/`poll`/`wait`/`kill`/`close`，含 stdin 背压与退出回收；Linux/macOS CI 通过。Windows 部分拆 S-14。 |
+| S-10 | jsbox 网络与挂载隔离 | DONE | `lib-jsbox` 在 Linux 默认经 bubblewrap `--unshare-all --ro-bind / /` 运行 worker，网络/PID/IPC/UTS/cgroup 命名空间加只读根；`isolation` 选项与 `sandbox.isolation` 报告、自动回退和测试已落地。剩余见 S-16。 |
+| S-13 | Windows Unicode 子进程命令行 | DONE | `process.run` 改用 `CreateProcessW`/`CreateFileW`/`GetTempPathW` 等，命令、参数、`cwd`、临时路径统一 UTF-8→UTF-16；Windows x64 CI 的进程与编码测试通过。剩余人工项见 S-15。 |
 | S-06 | 用 fun-ui 重写 funide | DONE | IDE2：Fun 页面 + IDE2 调试器（`funcmd-ide2`）+ fun-ui 桥接与原生宿主；浏览器宿主与 GTK3/WebKitGTK、WKWebView 原生窗口在 Linux x86_64/arm64 与 macOS 上可用。旧 Delphi IDE 保留为 Windows 选项。 |
 | P-01 | 平台/并发：worker 模型 | DONE | worker 独立解析 AST/CEnv，跨线程只走字符串/FD；`Shared`/`Channel`/`onDone`/`workerMapLimit`、常驻池与协作式取消已落地；5 个发布平台 CI 跑 `lib-worker-test`，发布包附带 fun-mt。 |
 | P-17 | LoongArch64/riscv64 `fun-mt` | DONE | 交叉脚本支持 `FUN_THREADS=1`，两架构 qemu 下 `lib-worker-test` 72/72；CI 构建、测试并打包为 `fun-mt`。 |
