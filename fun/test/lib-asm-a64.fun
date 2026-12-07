@@ -357,6 +357,56 @@ ccmn w10, #0, #3, lt
 ccmn x11, #1, #12, ge
 `);
 
+show('batch3', `#!asm
+smaddl x0, w1, w2, x3
+umaddl x4, w5, w6, x7
+smsubl x8, w9, w10, x11
+umsubl x12, w13, w14, x15
+smull x16, w17, w18
+umull x19, w20, w21
+smnegl x22, w23, w24
+umnegl x25, w26, w27
+bfc x0, #4, #8
+bfc w1, #2, #5
+brk #0x1234
+hlt #5
+svc #0x80
+ldpsw x0, x1, [x2, #16]
+ldpsw x2, x3, [x4], #-16
+ldpsw x4, x5, [x6, #16]!
+ldpsw x6, x7, [x8]
+ldxp w0, w1, [x2]
+ldxp x3, x4, [x5]
+ldaxp w6, w7, [x8]
+ldaxp x9, x10, [x11]
+stxp w0, w1, w2, [x3]
+stxp w4, x5, x6, [x7]
+stlxp w8, w9, w10, [x11]
+stlxp w12, x13, x14, [x15]
+`);
+
+show('barriers', `#!asm
+dmb sy
+dmb st
+dmb ld
+dmb ish
+dmb ishst
+dmb ishld
+dmb nsh
+dmb nshst
+dmb nshld
+dmb osh
+dmb oshst
+dmb oshld
+dmb #4
+dsb sy
+dsb ish
+dsb ishst
+dsb nsh
+isb
+isb sy
+`);
+
 // `<name>` callback: address is host-specific, so only assert it encoded.
 fun cb(a)
   result = a + 1;
@@ -390,14 +440,19 @@ for bad in ['ldr x0, [x1, #0x8000]', 'movz x0, #0x10000', 'stp x0, x1, [sp, #520
             'lsl x0, x1, #64', 'ror w0, w1, #32', 'lsl x0, w1, #3',
             'cbz x0, #0x100000', 'ubfx x0, x1, #60, #8',
             'bfi w2, w3, #32, #1', 'tbz x0, #64, #0',
-            'tbz w1, #32, #0'] do
+            'tbz w1, #32, #0',
+            'bfc x0, #60, #8', 'bfc w0, #0, #0',
+            'dmb #16', 'dmb bogus', 'brk #0x10000',
+            'dmb', 'dsb', 'dmb ish, foo',
+            'ldpsw x0, x1, [x2, #18]', 'ldpsw x0, x1, [x2, #512]',
+            'stxp w0, w1, x2, [x3]'] do
   try
     enc.Compile('#!asm' & 10.toChar() & bad);
   except
     rejected += 1;
   end try;
 end do;
-?. 'range checks rejected: ' & rejected & '/20';
+?. 'range checks rejected: ' & rejected & '/31';
 
 // Live execution only where the backend can run.
 if cpu = 'arch64' then
@@ -451,9 +506,22 @@ ret
   b2.Delete();
   if c <> 48 then raise 'lib-asm-a64: batch 2 exec failed'; end if;
   ?. 'exec b2: ' & c;
+  var b3 = Assembly('i:i', `#!asm
+smull x1, w0, w0
+mov x2, x0
+bfc x2, #0, #8
+add x0, x1, x2
+ret
+`);
+  b3.Load();
+  var d = b3.Run(7);
+  b3.Delete();
+  if d <> 49 then raise 'lib-asm-a64: batch 3 exec failed'; end if;
+  ?. 'exec b3: ' & d;
 else
   ?. 'exec ops: skip (cpu=' & cpu & ')';
   ?. 'exec b2: skip (cpu=' & cpu & ')';
+  ?. 'exec b3: skip (cpu=' & cpu & ')';
 end if;
 
 ?. 'ok';

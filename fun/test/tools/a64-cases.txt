@@ -297,3 +297,54 @@ ccmp w8, #5, #0, eq
 ccmp x9, #31, #15, ne
 ccmn w10, #0, #3, lt
 ccmn x11, #1, #12, ge
+smaddl x0, w1, w2, x3
+umaddl x4, w5, w6, x7
+smsubl x8, w9, w10, x11
+umsubl x12, w13, w14, x15
+smull x16, w17, w18
+umull x19, w20, w21
+smnegl x22, w23, w24
+umnegl x25, w26, w27
+bfc x0, #4, #8
+bfc w1, #2, #5
+bfc x2, #0, #64
+bfc w3, #31, #1
+brk #0
+brk #0x1234
+brk #0xffff
+hlt #5
+svc #0
+svc #0x80
+ldpsw x0, x1, [x2, #16]
+ldpsw x2, x3, [x4], #-16
+ldpsw x4, x5, [x6, #16]!
+ldpsw x6, x7, [x8]
+ldpsw x9, x10, [x11, #252]
+ldpsw x12, x13, [x14, #-256]
+ldxp w0, w1, [x2]
+ldxp x3, x4, [x5]
+ldaxp w6, w7, [x8]
+ldaxp x9, x10, [x11]
+stxp w0, w1, w2, [x3]
+stxp w4, x5, x6, [x7]
+stlxp w8, w9, w10, [x11]
+stlxp w12, x13, x14, [x15]
+dmb sy
+dmb st
+dmb ld
+dmb ish
+dmb ishst
+dmb ishld
+dmb nsh
+dmb nshst
+dmb nshld
+dmb osh
+dmb oshst
+dmb oshld
+dmb #4
+dsb sy
+dsb ish
+dsb ishst
+dsb nsh
+isb
+isb sy
