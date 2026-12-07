@@ -6,6 +6,14 @@
 
 ## [Unreleased]
 
+- `lib-asm-a64` 新增第三批指令：32x32→64 的长乘法（`smaddl`、`umaddl`、
+  `smsubl`、`umsubl`、`smull`、`umull`、`smnegl`、`umnegl`）、独占对访问
+  （`ldxp`、`ldaxp`、`stxp`、`stlxp`，状态寄存器为 W）、`dmb`/`dsb`/`isb`
+  （符号或数值选项）、`bfc`、带符号扩展的成对加载 `ldpsw`，以及
+  `brk`/`hlt`/`svc`。指令表已重新生成，Apple `as`/`otool` 差分在 Apple
+  Silicon 上覆盖 350 条、0 mismatch；编码器快照与本体统计同步更新。
+  `uxtw x,w` 仍暂缓，因为 Apple 与 GNU 汇编器会选择不同但等价的编码。
+
 ## [9.5.9] - 2026-12-06
 
 - `process.start` 在 Unix 上提供流式 stdio 句柄：`pid`、`write`、

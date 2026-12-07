@@ -126,6 +126,12 @@ var _A64_CONDS = [ eq: 0, ne: 1, cs: 2, hs: 2, cc: 3, lo: 3, mi: 4, pl: 5,
                    vs: 6, vc: 7, hi: 8, ls: 9, ge: 10, lt: 11, gt: 12, le: 13,
                    al: 14, nv: 15 ];
 
+// DMB/DSB/ISB option names -> the 4-bit domain field. Numeric `#n` works too.
+var _A64_BARRIER_OPTS = [ sy: 15, st: 14, ld: 13,
+                          ish: 11, ishst: 10, ishld: 9,
+                          nsh: 7, nshst: 6, nshld: 5,
+                          osh: 3, oshst: 2, oshld: 1 ];
+
 // A memory operand: [base], [base, #off], [base, #off]!, [base, xm],
 // [base, xm, lsl #s]. Post-index is written as "[base]" + a separate # operand.
 fun _a64_mem(t)
@@ -656,6 +662,35 @@ fun _a64_encode_line(line, words, fixups, names)
   if (mn = 'lsl' or mn = 'lsr' or mn = 'asr' or mn = 'ror')
      and info.@count() = 3 and info[2].typ = '#' then
     _a64_shift_imm(words, mn, info);
+    return;
+  end if;
+
+  // barriers: dmb/dsb/isb with a symbolic option (sy, ish, ishst, ...) or
+  // an explicit #0..#15. bare isb defaults to sy; dmb/dsb require an option.
+  if mn = 'dmb' or mn = 'dsb' or mn = 'isb' then
+    var bbase = 0xD50330BF;
+    if mn = 'dsb' then bbase = 0xD503309F; end if;
+    if mn = 'isb' then bbase = 0xD50330DF; end if;
+    var bopt = 15;
+    if info.@count() > 1 then
+      raise 'barrier takes at most one option: $mn'.eval();
+    end if;
+    if info.@count() = 0 and mn <> 'isb' then
+      raise '$mn needs an option (sy|ish|...)'.eval();
+    end if;
+    if info.@count() > 0 then
+      if info[0].typ = '#' then
+        bopt = info[0].num;
+      else
+        var bname = _A64_BARRIER_OPTS[info[0].text.lower()];
+        if bname = nil then raise 'unknown barrier option: ' & info[0].text; end if;
+        bopt = bname;
+      end if;
+    end if;
+    if bopt < 0 or bopt > 15 then
+      raise 'barrier option out of range: $bopt'.eval();
+    end if;
+    words.@add(bbase bit or (bopt << 8));
     return;
   end if;
 

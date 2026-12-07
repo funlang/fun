@@ -6,6 +6,16 @@ This project records notable changes in the style of [Keep a Changelog](https://
 
 ## [Unreleased]
 
+- `lib-asm-a64` gains a third instruction batch: 32x32-to-64 multiply long
+  (`smaddl`, `umaddl`, `smsubl`, `umsubl`, `smull`, `umull`, `smnegl`,
+  `umnegl`), exclusive pair accesses (`ldxp`, `ldaxp`, `stxp`, `stlxp` with
+  the W status register), `dmb`/`dsb`/`isb` with symbolic or numeric options,
+  `bfc`, sign-extending pair loads (`ldpsw`), and `brk`/`hlt`/`svc`. The
+  table is regenerated and the Apple `as`/`otool` differential now covers 350
+  cases with zero mismatches on Apple Silicon; the encoder snapshot and
+  ontology statistics are updated. `uxtw x,w` stays deferred because Apple
+  and GNU assemblers choose different but equivalent encodings.
+
 ## [9.5.9] - 2026-12-06
 
 - `process.start` adds streaming stdio handles on Unix. The returned handle
