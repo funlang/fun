@@ -70,9 +70,18 @@
 //   * req.cookies / req.cookie(k) read the Cookie header.
 //   * res.cookie(name, value, opts) / res.clearCookie(name, opts) write
 //     Set-Cookie; res.addHeader(k, v) appends multi-value headers.
+//   * res.reply(name, value, opts) selects a representation from the format
+//     table; res.json/xml/fd/form/binary are thin wrappers. res.file serves a
+//     file with ETag, conditional GET and single-range support, and res.sse()
+//     returns a server-sent-events writer.
+//   * req.accepts(names) and res.negotiate(req, offers) use the same media
+//     types for Accept negotiation; a miss answers 406.
 
 use 'lib-winsock.fun';
 use 'lib-regex.fun';
+use 'lib-url.fun';
+use 'lib-path.fun';
+use 'fs.fun';
 use 'http-multipart.fun';
 use 'auth/util.fun';
 
@@ -340,6 +349,315 @@ fun _joinList(a, b)
 end fun;
 
 //--------------------------------------------------------------
+// representation formats and content negotiation
+//
+// The format table is the single source of media types and encoders used by
+// the response helpers and by Accept negotiation. `res.send` stays the raw
+// escape hatch.
+//--------------------------------------------------------------
+fun _httpMediaType(s)
+  var x = _trim('' & s);
+  var i = x.subpos(';');
+  if i >= 0 then x = x.substr(0, i); end if;
+  result = _trim(x).lower();
+end fun;
+
+// JSON scalars do not expose @toJson; wrap them in a one-entry set and take
+// the encoded value back out. Objects and lists encode directly.
+fun _httpJsonValue(v, level)
+  var t = v.type();
+  if t = 0 or t = 8 or t = 11 or t = 3 or t = 5 then
+    var s = [v: v].@toJson(json: true);
+    result = s.substr(5, s.length() - 6);
+  else
+    result = v.@toJson(level, json: true);
+  end if;
+end fun;
+
+fun _httpEncJson(v, opts)
+  var level = 0;
+  if opts <> nil and opts['pretty'] <> nil then
+    var p = opts['pretty'];
+    if p.type() = 3 then
+      level = p;
+    elsif p then
+      level = 1;
+    end if;
+  end if;
+  result = _httpJsonValue(v, level);
+end fun;
+
+fun _httpEncFd(v, opts)
+  var t = v.type();
+  if t = 0 or t = 8 or t = 11 or t = 3 or t = 5 then
+    var s = [v: v].@toJson(-1, fd: true);
+    result = s.substr(2, s.length() - 3);
+  else
+    result = v.@toJson(-1, fd: true);
+  end if;
+end fun;
+
+fun _httpScalarString(v)
+  if v = nil then result = ''; return; end if;
+  if v.type() = 8 or v.type() = 3 or v.type() = 5 or v.type() = 11 then
+    result = '' & v;
+    return;
+  end if;
+  raise 'http-server: value must be a scalar';
+end fun;
+
+fun _httpEncForm(m, opts)
+  var out = '';
+  if m = nil then result = ''; return; end if;
+  for k: v in m do
+    if out <> '' then out &= '&'; end if;
+    out &= UrlEncode('' & k) & '=' & UrlEncode(_httpScalarString(v));
+  end do;
+  result = out;
+end fun;
+
+var _HTTP_FORMATS = [
+  [name: 'json',   type: 'application/json',                           encode: _httpEncJson],
+  [name: 'xml',    type: 'application/xml; charset=utf-8',             encode: nil],
+  [name: 'fd',     type: 'text/fd; charset=utf-8',                     encode: _httpEncFd],
+  [name: 'text',   type: 'text/plain; charset=utf-8',                  encode: nil],
+  [name: 'html',   type: 'text/html; charset=utf-8',                   encode: nil],
+  [name: 'csv',    type: 'text/csv; charset=utf-8',                    encode: nil],
+  [name: 'form',   type: 'application/x-www-form-urlencoded; charset=utf-8', encode: _httpEncForm],
+  [name: 'binary', type: 'application/octet-stream',                   encode: nil],
+  [name: 'sse',    type: 'text/event-stream',                          encode: nil]
+];
+
+// Look a format up by short name or media type. Parameters are ignored.
+fun _httpFormat(name)
+  var key = _trim('' & name).lower();
+  for f in _HTTP_FORMATS do
+    if f['name'] = key then result = f; return; end if;
+  end do;
+  var mt = _httpMediaType(key);
+  for f in _HTTP_FORMATS do
+    if _httpMediaType(f['type']) = mt then result = f; return; end if;
+  end do;
+  result = nil;
+end fun;
+
+fun _httpMediaFor(name)
+  var f = _httpFormat(name);
+  if f <> nil then result = _httpMediaType(f['type']);
+  else result = _httpMediaType('' & name); end if;
+end fun;
+
+fun _httpString(v)
+  if v = nil then result = ''; return; end if;
+  if v.type() <> 8 then raise 'http-server: body must be a string'; end if;
+  result = v;
+end fun;
+
+fun _httpEncodeBody(f, v, opts)
+  if opts <> nil and opts['raw'] then
+    result = _httpString(v);
+    return;
+  end if;
+  var enc = f['encode'];
+  if enc <> nil then
+    result = enc(v, opts);
+  else
+    result = _httpString(v);
+  end if;
+end fun;
+
+// Parse an Accept header into media ranges. q is kept as an integer in
+// thousandths so comparisons need no floats.
+fun _httpAcceptRanges(h)
+  result = new [];
+  if h = nil or _trim(h) = '' then
+    result.@add([type: '*', sub: '*', q: 1000, spec: 0, pos: 0]);
+    return;
+  end if;
+  var pos = 0;
+  for part in split(/,/, h) do
+    var p = _trim(part);
+    if p <> '' then
+      var segs = split(/;/, p);
+      var media = _trim(segs[0]).lower();
+      var q = 1000;
+      for i = 1 to segs.@count() - 1 do
+        var a = _trim(segs[i]);
+        if a.lower().subpos('q=') = 0 then
+          var qv = _trim(a.substr(2)).toNum();
+          if qv < 0 then
+            q = 0;
+          elsif qv > 1 then
+            q = 1000;
+          else
+            q = qv * 1000;
+          end if;
+        end if;
+      end do;
+      var slash = media.subpos('/');
+      if slash > 0 then
+        var ty = media.substr(0, slash);
+        var su = media.substr(slash + 1);
+        var spec = -1;
+        if ty = '*' and su = '*' then
+          spec = 0;
+        elsif ty <> '*' and su = '*' then
+          spec = 1;
+        elsif ty <> '*' and su <> '*' then
+          spec = 2;
+        end if;
+        if spec >= 0 then
+          result.@add([type: ty, sub: su, q: q, spec: spec, pos: pos]);
+          pos += 1;
+        end if;
+      end if;
+    end if;
+  end do;
+end fun;
+
+// Most specific matching range wins, so `text/html;q=0` beats `text/*;q=1`.
+fun _httpAcceptMatch(ranges, media)
+  var mt = _httpMediaType(media);
+  var slash = mt.subpos('/');
+  if slash <= 0 then result = nil; return; end if;
+  var ty = mt.substr(0, slash);
+  var su = mt.substr(slash + 1);
+  var best = nil;
+  var bestSpec = -1;
+  var bestQ = -1;
+  for r in ranges do
+    var spec = -1;
+    if r['type'] = '*' and r['sub'] = '*' then
+      spec = 0;
+    elsif r['type'] = ty and r['sub'] = '*' then
+      spec = 1;
+    elsif r['type'] = ty and r['sub'] = su then
+      spec = 2;
+    end if;
+    if spec >= 0 and (spec > bestSpec or (spec = bestSpec and r['q'] > bestQ)) then
+      best = r;
+      bestSpec = spec;
+      bestQ = r['q'];
+    end if;
+  end do;
+  result = best;
+end fun;
+
+// Pick one offered name (format name or media type) for an Accept header.
+fun _httpChoose(ranges, names)
+  var best = nil;
+  var bestQ = -1;
+  var bestSpec = -1;
+  for n in names do
+    var r = _httpAcceptMatch(ranges, _httpMediaFor(n));
+    if r <> nil and r['q'] > 0 then
+      if r['q'] > bestQ or (r['q'] = bestQ and r['spec'] > bestSpec) then
+        best = n;
+        bestQ = r['q'];
+        bestSpec = r['spec'];
+      end if;
+    end if;
+  end do;
+  result = best;
+end fun;
+
+//--------------------------------------------------------------
+// files (metadata helpers)
+//--------------------------------------------------------------
+fun _httpFnv1a(s)
+  var h = 2166136261;
+  for i = 0 to s.length() - 1 do
+    h = (h bit xor s.toByte(i)) * 16777619;
+    h = h bit and 0xFFFFFFFF;
+  end do;
+  result = h;
+end fun;
+
+fun _httpEtag(s)
+  result = 'W/"' & s.length() & '-' & _httpFnv1a(s) & '"';
+end fun;
+
+fun _httpWeakTag(t)
+  var s = _trim('' & t);
+  if s.length() >= 2 and s.substr(0, 2).lower() = 'w/' then
+    s = _trim(s.substr(2));
+  end if;
+  result = s;
+end fun;
+
+fun _httpEtagMatch(h, tag)
+  if h = nil then result = false; return; end if;
+  var want = _httpWeakTag(tag);
+  for part in split(/,/, h) do
+    var t = _trim(part);
+    if t = '*' or _httpWeakTag(t) = want then
+      result = true;
+      return;
+    end if;
+  end do;
+  result = false;
+end fun;
+
+fun _httpEtagStrongMatch(h, tag)
+  if h = nil then result = false; return; end if;
+  var want = _trim(tag);
+  for part in split(/,/, h) do
+    if _trim(part) = want then result = true; return; end if;
+  end do;
+  result = false;
+end fun;
+
+fun _httpParseRange(h, size)
+  var r = [ok: false, bad: false, start: 0, stop: 0];
+  if h = nil or _trim(h) = '' then result = r; return; end if;
+  var s = _trim(h);
+  if s.length() < 6 or s.substr(0, 6).lower() <> 'bytes=' then
+    result = r;
+    return;
+  end if;
+  if size <= 0 then r.bad = true; result = r; return; end if;
+  var spec = _trim(s.substr(6));
+  // Multiple ranges would need multipart/byteranges; serve the full body.
+  if spec.subpos(',') >= 0 then result = r; return; end if;
+  var dash = spec.subpos('-');
+  if dash < 0 then r.bad = true; result = r; return; end if;
+  var a = _trim(spec.substr(0, dash));
+  var b = _trim(spec.substr(dash + 1));
+  if a = '' then
+    if b = '' or not (b =~ /^\d+$/) then r.bad = true; result = r; return; end if;
+    var n = b.toNum();
+    if n <= 0 then r.bad = true; result = r; return; end if;
+    if n > size then n = size; end if;
+    r.start = size - n;
+    r.stop = size - 1;
+  else
+    if not (a =~ /^\d+$/) then r.bad = true; result = r; return; end if;
+    r.start = a.toNum();
+    if r.start >= size then r.bad = true; result = r; return; end if;
+    if b = '' then
+      r.stop = size - 1;
+    else
+      if not (b =~ /^\d+$/) then r.bad = true; result = r; return; end if;
+      r.stop = b.toNum();
+      if r.stop < r.start then r.bad = true; result = r; return; end if;
+      if r.stop >= size then r.stop = size - 1; end if;
+    end if;
+  end if;
+  r.ok = true;
+  result = r;
+end fun;
+
+fun _httpQuotedName(s)
+  var out = '';
+  for i = 0 to s.length() - 1 do
+    var c = s.substr(i, 1);
+    if c = '"' or c = 92.toChar() then out &= 92.toChar() & c;
+    else out &= c; end if;
+  end do;
+  result = out;
+end fun;
+
+//--------------------------------------------------------------
 // routing
 //--------------------------------------------------------------
 class HttpRoute()
@@ -545,11 +863,21 @@ class HttpReq()
   fun json()
     result = body.getJson(json: true);
   end fun;
+
+  // Pick one of the offered names (format names or media types) from Accept.
+  // A single name is accepted as shorthand for a one-item list.
+  fun accepts(names)
+    if names = nil then result = nil; return; end if;
+    var list = names;
+    if names.type() = 8 then list = [names]; end if;
+    result = _httpChoose(_httpAcceptRanges(header('accept')), list);
+  end fun;
 end class;
 
 class HttpRes()
   var sock   = nil;
   var server = nil;      // the Server.HTTP instance
+  var req    = nil;      // the HttpReq that produced this response
   var reqMethod = 'GET'; // request method, for HEAD/body rules
   var code   = 0;
   var hdrs   = nil;
@@ -653,32 +981,315 @@ class HttpRes()
     result = true;
   end fun;
 
-  fun text(s)
-    if HttpHeaderGet(hdrs, 'Content-Type') = nil then
-      this.header('Content-Type', 'text/plain; charset=utf-8');
+  // Merge per-call options: headers never override an explicit res.header,
+  // and a descriptor default never overrides either.
+  fun _applyOpts(opts)
+    if opts = nil then return; end if;
+    if opts['status'] <> nil then code = opts['status']; end if;
+    var hs = opts['headers'];
+    if hs <> nil then
+      for k: v in hs do
+        if HttpHeaderGet(hdrs, k) = nil then
+          this.header(k, v);
+        end if;
+      end do;
     end if;
-    result = this.send(s);
+  end fun;
+
+  fun _varyAccept()
+    var v = HttpHeaderGet(hdrs, 'Vary');
+    if v = nil then
+      this.header('Vary', 'Accept');
+    elsif v.lower().subpos('accept') < 0 then
+      this.addHeader('Vary', 'Accept');
+    end if;
+  end fun;
+
+  // Apply a representation from the format table. `name` may be a short name
+  // (json, xml, fd, ...) or a literal media type.
+  fun reply(name, v, opts)
+    var f = _httpFormat(name);
+    if f = nil then
+      if ('' & name).subpos('/') > 0 then
+        f = [name: '' & name, type: '' & name, encode: nil];
+      else
+        raise 'http-server: unknown format ' & ('' & name);
+      end if;
+    end if;
+    this._applyOpts(opts);
+    if HttpHeaderGet(hdrs, 'Content-Type') = nil then
+      this.header('Content-Type', f['type']);
+    end if;
+    result = this.send(_httpEncodeBody(f, v, opts));
+  end fun;
+
+  fun type(t)
+    var f = _httpFormat(t);
+    if f <> nil then
+      this.header('Content-Type', f['type']);
+    else
+      this.header('Content-Type', '' & t);
+    end if;
+    result = this;
+  end fun;
+
+  fun text(s)
+    result = this.reply('text', s, nil);
   end fun;
 
   fun html(s)
-    if HttpHeaderGet(hdrs, 'Content-Type') = nil then
-      this.header('Content-Type', 'text/html; charset=utf-8');
-    end if;
-    result = this.send(s);
+    result = this.reply('html', s, nil);
   end fun;
 
-  fun json(v)
-    if HttpHeaderGet(hdrs, 'Content-Type') = nil then
-      // RFC 8259 defines no charset parameter for application/json.
-      this.header('Content-Type', 'application/json');
+  fun json(v, opts)
+    result = this.reply('json', v, opts);
+  end fun;
+
+  fun xml(s, opts)
+    result = this.reply('xml', s, opts);
+  end fun;
+
+  fun fd(v, opts)
+    result = this.reply('fd', v, opts);
+  end fun;
+
+  fun form(m, opts)
+    result = this.reply('form', m, opts);
+  end fun;
+
+  fun binary(data, mtype, opts)
+    if mtype <> nil and mtype <> '' and HttpHeaderGet(hdrs, 'Content-Type') = nil then
+      var has = false;
+      if opts <> nil and opts['headers'] <> nil then
+        has = HttpHeaderGet(opts['headers'], 'Content-Type') <> nil;
+      end if;
+      if not has then this.header('Content-Type', '' & mtype); end if;
     end if;
-    result = this.send(v.@toJson(json: true));
+    result = this.reply('binary', data, opts);
+  end fun;
+
+  // Negotiate one of the offered formats against the request's Accept header.
+  // Returns the chosen key, or nil after sending 406. The caller dispatches;
+  // values in `offers` are not invoked.
+  fun negotiate(req, offers)
+    var names = new [];
+    if offers <> nil then
+      for k: v in offers do names.@add(k); end do;
+    end if;
+    var chosen = nil;
+    if req <> nil then
+      chosen = _httpChoose(_httpAcceptRanges(req.header('accept')), names);
+    elsif names.@count() > 0 then
+      chosen = names[0];
+    end if;
+    this._varyAccept();
+    if chosen = nil then
+      result = nil;
+      this.status(406).header('Content-Type', 'text/plain; charset=utf-8').send('not acceptable');
+      return;
+    end if;
+    result = chosen;
+  end fun;
+
+  // Send a file with an ETag, conditional GET, single-range support and an
+  // optional download name. The body is read whole; large media should use a
+  // streaming server instead.
+  fun file(path, opts)
+    var p = '' & path;
+    if not fs.isFile(p) then
+      result = this.status(404).text('not found');
+      return;
+    end if;
+    var body = nil;
+    try
+      body = p.load();
+    except
+      body = nil;
+    end try;
+    if body = nil then
+      result = this.status(404).text('not found');
+      return;
+    end if;
+    if opts = nil then opts = new []; end if;
+    var size = body.length();
+    var etag = nil;
+    var ev = opts['etag'];
+    if ev = nil or ev then
+      etag = _httpEtag(body);
+      if ev <> nil and ev.type() = 8 and ev <> '' then etag = ev; end if;
+    end if;
+    this._applyOpts(opts);
+    if HttpHeaderGet(hdrs, 'Content-Type') = nil then
+      var mtype = opts['type'];
+      if mtype = nil or mtype = '' then mtype = _mimeOf(p); end if;
+      this.header('Content-Type', '' & mtype);
+    end if;
+    if etag <> nil and HttpHeaderGet(hdrs, 'ETag') = nil then
+      this.header('ETag', etag);
+    end if;
+    if HttpHeaderGet(hdrs, 'Accept-Ranges') = nil then
+      this.header('Accept-Ranges', 'bytes');
+    end if;
+    if HttpHeaderGet(hdrs, 'Cache-Control') = nil then
+      var cv = opts['cache'];
+      if cv <> nil and not cv then
+        this.header('Cache-Control', 'no-store');
+      elsif opts['maxAge'] <> nil then
+        this.header('Cache-Control', 'public, max-age=' & opts['maxAge']);
+      end if;
+    end if;
+    var dl = opts['download'];
+    if dl <> nil and dl <> false and HttpHeaderGet(hdrs, 'Content-Disposition') = nil then
+      var name = '';
+      if dl.type() = 8 then name = dl; else name = PathBase(p); end if;
+      this.header('Content-Disposition', 'attachment; filename="' & _httpQuotedName(name) & '"');
+    end if;
+    if etag <> nil and this.req <> nil then
+      if _httpEtagMatch(this.req.header('if-none-match'), etag) then
+        result = this.status(304).send('');
+        return;
+      end if;
+    end if;
+    var rg = [ok: false, bad: false, start: 0, stop: 0];
+    if this.req <> nil and (this.reqMethod = 'GET' or this.reqMethod = 'HEAD') then
+      var useRange = true;
+      var ir = this.req.header('if-range');
+      if ir <> nil and etag <> nil then
+        useRange = _httpEtagStrongMatch(ir, etag);
+      end if;
+      if useRange then rg = _httpParseRange(this.req.header('range'), size); end if;
+    end if;
+    if rg['bad'] then
+      this.header('Content-Range', 'bytes */' & size);
+      result = this.status(416).text('range not satisfiable');
+      return;
+    end if;
+    if rg['ok'] then
+      this.header('Content-Range', 'bytes ' & rg['start'] & '-' & rg['stop'] & '/' & size);
+      result = this.status(206).send(body.substr(rg['start'], rg['stop'] - rg['start'] + 1));
+    else
+      result = this.status(200).send(body);
+    end if;
+  end fun;
+
+  // Open a server-sent-events stream. Headers are written immediately; the
+  // returned object writes events and closes the connection when done. The
+  // response is delimited by connection close because its length is unknown.
+  fun sse(opts)
+    if sent or sending then
+      raise 'http-server: response already sent';
+    end if;
+    sending = true;
+    try
+      if preSend <> nil then
+        var ps = preSend;
+        preSend = nil;
+        for i = 0 to ps.@count() - 1 do ps[i](this, ''); end do;
+      end if;
+      if code <= 0 then code = 200; end if;
+      this._applyOpts(opts);
+      var nh = new [];
+      for k: v in hdrs do
+        var kl = k.lower();
+        if kl <> 'content-length' and kl <> 'transfer-encoding' then nh[k] = v; end if;
+      end do;
+      hdrs = nh;
+      if HttpHeaderGet(hdrs, 'Content-Type') = nil then
+        this.header('Content-Type', 'text/event-stream');
+      end if;
+      if HttpHeaderGet(hdrs, 'Cache-Control') = nil then
+        this.header('Cache-Control', 'no-cache');
+      end if;
+      if HttpHeaderGet(hdrs, 'Connection') = nil then
+        this.header('Connection', 'close');
+      end if;
+      if HttpHeaderGet(hdrs, 'X-Accel-Buffering') = nil then
+        this.header('X-Accel-Buffering', 'no');
+      end if;
+      var lf = 10.toChar();
+      var raw = server.HttpCode(code) & server.HttpHeaders(hdrs) & 13.toChar() & lf;
+      server.Send(raw, sock);
+      sent = true;
+      sending = false;
+      result = HttpSse(this);
+    except
+      sending = false;
+      raise @;
+    end try;
   end fun;
 
   fun redirect(url, c)
     code = c or 302;
     header('Location', url);
     result = this.send('');
+  end fun;
+end class;
+
+// Server-sent-events writer returned by res.sse().
+class HttpSse(res)
+  var closed = false;
+
+  fun _check()
+    if closed or res = nil or res.sock = nil then
+      raise 'http-server: SSE stream is closed';
+    end if;
+  end fun;
+
+  fun send(data, opts)
+    this._check();
+    var lf = 10.toChar();
+    var out = '';
+    if opts <> nil then
+      var id = opts['id'];
+      if id <> nil then
+        _checkHeader('X-Sse-Id', id);
+        out &= 'id: ' & id & lf;
+      end if;
+      var ev = opts['event'];
+      if ev <> nil then
+        _checkHeader('X-Sse-Event', ev);
+        out &= 'event: ' & ev & lf;
+      end if;
+      var retry = opts['retry'];
+      if retry <> nil then
+        if not (('' & retry) =~ /^\d+$/) then
+          raise 'http-server: SSE retry must be a non-negative integer';
+        end if;
+        out &= 'retry: ' & retry & lf;
+      end if;
+    end if;
+    var s = _httpString(data);
+    for line in split(/\r?\n/, s) do
+      out &= 'data: ' & line & lf;
+    end do;
+    out &= lf;
+    if res.reqMethod <> 'HEAD' then res.server.Send(out, res.sock); end if;
+    result = true;
+  end fun;
+
+  fun json(v, opts)
+    result = this.send(_httpJsonValue(v, 0), opts);
+  end fun;
+
+  fun comment(text)
+    this._check();
+    if res.reqMethod <> 'HEAD' then
+      res.server.Send(': ' & _httpString(text) & 10.toChar() & 10.toChar(), res.sock);
+    end if;
+    result = true;
+  end fun;
+
+  fun close()
+    if not closed then
+      closed = true;
+      if res <> nil and res.sock <> nil then
+        if res.server.clients['@' & res.sock] <> nil then
+          res.server.close(res.sock);
+        end if;
+        res.sock = nil;
+      end if;
+    end if;
+    result = true;
   end fun;
 end class;
 
@@ -698,29 +1309,47 @@ end fun;
 //--------------------------------------------------------------
 // static files
 //--------------------------------------------------------------
+var _HTTP_MIME = [
+  html:  'text/html; charset=utf-8',
+  htm:   'text/html; charset=utf-8',
+  css:   'text/css; charset=utf-8',
+  js:    'application/javascript',
+  mjs:   'application/javascript',
+  json:  'application/json',
+  xml:   'application/xml; charset=utf-8',
+  txt:   'text/plain; charset=utf-8',
+  log:   'text/plain; charset=utf-8',
+  md:    'text/plain; charset=utf-8',
+  csv:   'text/csv; charset=utf-8',
+  svg:   'image/svg+xml',
+  png:   'image/png',
+  jpg:   'image/jpeg',
+  jpeg:  'image/jpeg',
+  gif:   'image/gif',
+  webp:  'image/webp',
+  avif:  'image/avif',
+  ico:   'image/x-icon',
+  pdf:   'application/pdf',
+  zip:   'application/zip',
+  gz:    'application/gzip',
+  wasm:  'application/wasm',
+  woff:  'font/woff',
+  woff2: 'font/woff2',
+  ttf:   'font/ttf',
+  otf:   'font/otf',
+  mp4:   'video/mp4',
+  webm:  'video/webm',
+  mp3:   'audio/mpeg',
+  wav:   'audio/wav',
+  ogg:   'audio/ogg',
+  bin:   'application/octet-stream'
+];
+
 fun _mimeOf(fn)
-  var e = fn.lower();
-  if e =~ /\.html?$/ then
-    result = 'text/html; charset=utf-8';
-  elsif e =~ /\.css$/ then
-    result = 'text/css';
-  elsif e =~ /\.js$/ then
-    result = 'application/javascript';
-  elsif e =~ /\.json$/ then
-    result = 'application/json';
-  elsif e =~ /\.png$/ then
-    result = 'image/png';
-  elsif e =~ /\.jpe?g$/ then
-    result = 'image/jpeg';
-  elsif e =~ /\.gif$/ then
-    result = 'image/gif';
-  elsif e =~ /\.svg$/ then
-    result = 'image/svg+xml';
-  elsif e =~ /\.txt$/ then
-    result = 'text/plain; charset=utf-8';
-  else
-    result = 'application/octet-stream';
-  end if;
+  var ext = PathExt(fn).lower();
+  if ext.length() > 0 then ext = ext.substr(1); end if;
+  result = _HTTP_MIME[ext];
+  if result = nil then result = 'application/octet-stream'; end if;
 end fun;
 
 fun _staticHandler(req, res)
@@ -918,6 +1547,7 @@ class HttpServer(addr)
     var res = HttpRes();
     res.sock   = sock;
     res.server = app.http;
+    res.req    = r;
     res.reqMethod = r.method;
     res.hdrs   = new [];
 

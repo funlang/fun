@@ -16,6 +16,15 @@
   `Transfer-Encoding` 返回 400 并关闭连接。状态表补齐常用 2xx/3xx/4xx/5xx，
   `res.json` 改为不带 charset 参数的 `application/json`。
 
+- `http-server` 新增表示格式层与内容协商。`res.reply(name, value, opts)` 与
+  `res.json`、`res.xml`、`res.fd`、`res.form`、`res.binary` 共用一张媒体
+  类型与编码表；`req.accepts(names)` 与 `res.negotiate(req, offers)` 解析
+  `Accept` 的 q 值与通配符，匹配失败时返回 406 并补 `Vary: Accept`。
+  `res.file` 支持 ETag、条件 `GET`、单段 `Range`（206/416）、
+  `Content-Disposition` 与缓存选项。`res.sse()` 写出 `text/event-stream`
+  并返回写入器，可发送事件、JSON、注释并关闭。静态文件 MIME 表与响应格式
+  共用，覆盖常见 Web、字体、图片与媒体扩展名。
+
 - `lib-asm-a64` 新增第三批指令：32x32→64 的长乘法（`smaddl`、`umaddl`、
   `smsubl`、`umsubl`、`smull`、`umull`、`smnegl`、`umnegl`）、独占对访问
   （`ldxp`、`ldaxp`、`stxp`、`stlxp`，状态寄存器为 W）、`dmb`/`dsb`/`isb`

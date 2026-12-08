@@ -197,6 +197,41 @@ query/fragment 是原始字符串；需要编码时用 `PercentEncode`/`UrlEncod
 忽略。请求里冲突的 `Content-Length` 或不支持的 `Transfer-Encoding` 返回
 400 并关闭连接。
 
+`res.reply(name, value, opts)` 从同一张内部格式表选择表示。短名为 `json`、
+`xml`、`fd`、`text`、`html`、`csv`、`form`、`binary`、`sse`，也可以直接传
+媒体类型。`opts` 支持 `status`、`headers`，JSON 额外支持 `pretty` 与 `raw`。
+
+| helper | 媒体类型 | body |
+|---|---|---|
+| `res.json(v, opts)` | `application/json` | JSON 编码值；`pretty` 控制缩进，`raw` 跳过编码 |
+| `res.xml(s, opts)` | `application/xml; charset=utf-8` | XML 文本 |
+| `res.fd(v, opts)` | `text/fd; charset=utf-8` | FD 编码值 |
+| `res.form(m, opts)` | `application/x-www-form-urlencoded; charset=utf-8` | URL 编码的 map |
+| `res.binary(data, type)` | `application/octet-stream` 或 `type` | 原始字节 |
+
+`req.accepts(['json', 'xml'])` 按请求的 `Accept` 返回最合适的候选名，没有
+匹配时返回 `nil`。`res.negotiate(req, [json: true, xml: true])` 返回选中的
+key 并补 `Vary: Accept`；没有匹配时发送 406 并返回 `nil`，由调用方按 key
+分发。
+
+`res.file(path, opts)` 提供 ETag、条件 `GET`（`If-None-Match`）、单段
+`Range`（206/416），以及 `download`、`type`、`maxAge`、`etag: false` 选项。
+文件整块读入；很大的媒体文件应改用流式服务。
+
+`res.sse()` 立即写出 `text/event-stream` 头并返回写入器。流长度未知，因此
+响应以连接关闭为边界：
+
+```fun
+fun events(req, res)
+  var e = res.sse();
+  e.send('hello');
+  e.send('two', [event: 'tick', id: '7']);
+  e.json([ok: true]);
+  e.comment('done');
+  e.close();
+end fun;
+```
+
 上传表单直接从请求读取；客户端上传用 `HttpMultipartWriter` 生成同样的 body：
 
 ```fun

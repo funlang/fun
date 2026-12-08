@@ -124,6 +124,58 @@ fun acceptH(req, res)
   res.text(req.header('accept') or '');
 end fun;
 
+fun fmtJsonH(req, res)
+  res.json([ok: true, n: 2], [pretty: 1]);
+end fun;
+
+fun fmtScalarH(req, res)
+  res.json('hello');
+end fun;
+
+fun fmtXmlH(req, res)
+  res.xml('<ok>1</ok>');
+end fun;
+
+fun fmtFdH(req, res)
+  res.fd([a: 1, b: 'x']);
+end fun;
+
+fun fmtRawH(req, res)
+  res.json('{"x":1}', [raw: true]);
+end fun;
+
+fun fmtAcceptsH(req, res)
+  var a = req.accepts(['json', 'xml']);
+  if a = nil then res.text('none'); else res.text(a); end if;
+end fun;
+
+fun fmtNegotiateH(req, res)
+  var f = res.negotiate(req, [json: true, xml: true]);
+  if f = nil then return; end if;
+  if f = 'json' then
+    res.json([fmt: 'json']);
+  elsif f = 'xml' then
+    res.xml('<fmt>xml</fmt>');
+  end if;
+end fun;
+
+fun fmtFileH(req, res)
+  res.file('/tmp/fun-http-format-file.txt');
+end fun;
+
+fun fmtFileDownloadH(req, res)
+  res.file('/tmp/fun-http-format-file.txt', [download: 'x.txt', maxAge: 60]);
+end fun;
+
+fun fmtSseH(req, res)
+  var e = res.sse();
+  e.send('hello');
+  e.send('two', [event: 'tick', id: '7']);
+  e.json([ok: true]);
+  e.comment('done');
+  e.close();
+end fun;
+
 var users = new [];
 var ua = new [];
 ua['pass'] = 'secret';
@@ -209,6 +261,8 @@ end fun;
 
 var fixture = '/tmp/fun-http-fixture.txt';
 fixture.save('static file');
+var fmtFile = '/tmp/fun-http-format-file.txt';
+fmtFile.save('0123456789');
 
 var s = HttpServer(0);
 s.Use(mwA);
@@ -229,6 +283,16 @@ s.get('/dupct', dupContentTypeH);
 s.get('/dupcl', dupContentLengthH);
 s.get('/nulheader', nulHeaderH);
 s.get('/accept', acceptH);
+s.get('/fmt/json', fmtJsonH);
+s.get('/fmt/scalar', fmtScalarH);
+s.get('/fmt/xml', fmtXmlH);
+s.get('/fmt/fd', fmtFdH);
+s.get('/fmt/raw', fmtRawH);
+s.get('/fmt/accepts', fmtAcceptsH);
+s.get('/fmt/negotiate', fmtNegotiateH);
+s.get('/fmt/file', fmtFileH);
+s.get('/fmt/file-download', fmtFileDownloadH);
+s.get('/fmt/sse', fmtSseH);
 var secure = s.group('/secure');
 secure.Use(HttpBasicAuth(verifyBasic, [realm: 'api']));
 secure.get('/me', secureMe);
@@ -590,6 +654,135 @@ var r33 = RecvSome(c33, 4096);
 ?. 'auth custom challenge: ' & hasRe(r33, %WWW-Authenticate:\x20Basic\x20realm="custom"%);
 ?. 'auth custom body: ' & hasRe(r33, %custom\x20unauthorized%);
 CloseSocket(c33);
+
+//--------------------------------------------------------------
+// 10b. representation formats, negotiation, files, SSE
+//--------------------------------------------------------------
+var cFj = getReq(p, '/fmt/json');
+pump(s, 5);
+var rFj = RecvSome(cFj, 4096);
+?. 'fmt json ct: ' & hasRe(rFj, %Content-Type:\x20application/json%);
+?. 'fmt json body: ' & hasRe(rFj, %"ok":\x20*true%);
+CloseSocket(cFj);
+
+var cFs = getReq(p, '/fmt/scalar');
+pump(s, 5);
+var rFs = RecvSome(cFs, 4096);
+?. 'fmt scalar json: ' & hasRe(rFs, %\r\n\r\n"hello"$%);
+CloseSocket(cFs);
+
+var cFx = getReq(p, '/fmt/xml');
+pump(s, 5);
+var rFx = RecvSome(cFx, 4096);
+?. 'fmt xml ct: ' & hasRe(rFx, %Content-Type:\x20application/xml;\x20charset=utf-8%);
+?. 'fmt xml body: ' & hasRe(rFx, %<ok>1</ok>%);
+CloseSocket(cFx);
+
+var cFd = getReq(p, '/fmt/fd');
+pump(s, 5);
+var rFd = RecvSome(cFd, 4096);
+?. 'fmt fd ct: ' & hasRe(rFd, %Content-Type:\x20text/fd;\x20charset=utf-8%);
+?. 'fmt fd body: ' & (rFd.subpos('a 1') >= 0 and rFd.subpos('b x') >= 0);
+CloseSocket(cFd);
+
+var cFraw = getReq(p, '/fmt/raw');
+pump(s, 5);
+var rFraw = RecvSome(cFraw, 4096);
+?. 'fmt raw json: ' & hasRe(rFraw, %\r\n\r\n\{"x":1\}$%);
+CloseSocket(cFraw);
+
+var cFa = getReq(p, '/fmt/accepts');
+pump(s, 5);
+var rFa = RecvSome(cFa, 4096);
+?. 'accepts default: ' & hasRe(rFa, %\r\n\r\njson$%);
+CloseSocket(cFa);
+
+var cFa2 = rq(p, 'GET /fmt/accepts HTTP/1.1\r\nHost: t\r\nAccept: application/xml\r\n\r\n');
+pump(s, 5);
+var rFa2 = RecvSome(cFa2, 4096);
+?. 'accepts xml: ' & hasRe(rFa2, %\r\n\r\nxml$%);
+CloseSocket(cFa2);
+
+var cFa3 = rq(p, 'GET /fmt/accepts HTTP/1.1\r\nHost: t\r\nAccept: text/plain\r\n\r\n');
+pump(s, 5);
+var rFa3 = RecvSome(cFa3, 4096);
+?. 'accepts none: ' & hasRe(rFa3, %\r\n\r\nnone$%);
+CloseSocket(cFa3);
+
+var cFn = rq(p, 'GET /fmt/negotiate HTTP/1.1\r\nHost: t\r\nAccept: application/xml\r\n\r\n');
+pump(s, 5);
+var rFn = RecvSome(cFn, 4096);
+?. 'negotiate xml: ' & hasRe(rFn, %^HTTP/1\.1\x20200%);
+?. 'negotiate xml ct: ' & hasRe(rFn, %Content-Type:\x20application/xml%);
+?. 'negotiate vary: ' & hasRe(rFn, %Vary:\x20Accept%);
+?. 'negotiate xml body: ' & hasRe(rFn, %<fmt>xml</fmt>%);
+CloseSocket(cFn);
+
+var cFn2 = rq(p, 'GET /fmt/negotiate HTTP/1.1\r\nHost: t\r\nAccept: text/plain\r\n\r\n');
+pump(s, 5);
+var rFn2 = RecvSome(cFn2, 4096);
+?. 'negotiate 406: ' & hasRe(rFn2, %^HTTP/1\.1\x20406%);
+CloseSocket(cFn2);
+
+var cFf = getReq(p, '/fmt/file');
+pump(s, 5);
+var rFf = RecvSome(cFf, 4096);
+?. 'file 200: ' & hasRe(rFf, %^HTTP/1\.1\x20200%);
+?. 'file ct: ' & hasRe(rFf, %Content-Type:\x20text/plain;\x20charset=utf-8%);
+?. 'file etag: ' & hasRe(rFf, %ETag:\x20W/"%);
+?. 'file ranges: ' & hasRe(rFf, %Accept-Ranges:\x20bytes%);
+?. 'file body: ' & hasRe(rFf, %\r\n\r\n0123456789$%);
+var Fetag = rFf.match(%ETag:\x20([^\r\n]++)%).@(1);
+CloseSocket(cFf);
+
+var cFhead = rq(p, 'HEAD /fmt/file HTTP/1.1\r\nHost: t\r\n\r\n');
+pump(s, 5);
+var rFhead = RecvSome(cFhead, 4096);
+?. 'file head cl: ' & hasRe(rFhead, %Content-Length:\x2010%);
+?. 'file head no body: ' & (rFhead.subpos('0123456789') < 0);
+CloseSocket(cFhead);
+
+var cFrange = rq(p, 'GET /fmt/file HTTP/1.1\r\nHost: t\r\nRange: bytes=2-5\r\n\r\n');
+pump(s, 5);
+var rFrange = RecvSome(cFrange, 4096);
+?. 'file range 206: ' & hasRe(rFrange, %^HTTP/1\.1\x20206%);
+?. 'file range cr: ' & hasRe(rFrange, %Content-Range:\x20bytes\x202-5/10%);
+?. 'file range body: ' & hasRe(rFrange, %\r\n\r\n2345$%);
+CloseSocket(cFrange);
+
+var cFbad = rq(p, 'GET /fmt/file HTTP/1.1\r\nHost: t\r\nRange: bytes=20-\r\n\r\n');
+pump(s, 5);
+var rFbad = RecvSome(cFbad, 4096);
+?. 'file range 416: ' & hasRe(rFbad, %^HTTP/1\.1\x20416%);
+?. 'file range 416 cr: ' & hasRe(rFbad, %Content-Range:\x20bytes\x20\*/10%);
+CloseSocket(cFbad);
+
+var cFinm = rq(p, 'GET /fmt/file HTTP/1.1\r\nHost: t\r\nIf-None-Match: ' & Fetag & '\r\n\r\n');
+pump(s, 5);
+var rFinm = RecvSome(cFinm, 4096);
+?. 'file etag 304: ' & hasRe(rFinm, %^HTTP/1\.1\x20304%);
+?. 'file etag 304 no body: ' & (rFinm.subpos('0123456789') < 0);
+CloseSocket(cFinm);
+
+var cFdl = getReq(p, '/fmt/file-download');
+pump(s, 5);
+var rFdl = RecvSome(cFdl, 4096);
+?. 'file download: ' & hasRe(rFdl, %Content-Disposition:\x20attachment;\x20filename="x.txt"%);
+?. 'file max-age: ' & hasRe(rFdl, %Cache-Control:\x20public,\x20max-age=60%);
+CloseSocket(cFdl);
+
+var cFss = getReq(p, '/fmt/sse');
+pump(s, 5);
+var rFss = RecvSome(cFss, 8192);
+?. 'sse 200: ' & hasRe(rFss, %^HTTP/1\.1\x20200%);
+?. 'sse ct: ' & hasRe(rFss, %Content-Type:\x20text/event-stream%);
+?. 'sse no cl: ' & (rFss.subpos('Content-Length') < 0);
+?. 'sse data: ' & hasRe(rFss, %data:\x20hello%);
+?. 'sse event: ' & hasRe(rFss, %event:\x20tick%);
+?. 'sse id: ' & hasRe(rFss, %id:\x207%);
+?. 'sse json: ' & hasRe(rFss, %data:\x20\{"ok":true\}%);
+?. 'sse comment: ' & hasRe(rFss, %:\x20done%);
+CloseSocket(cFss);
 
 //--------------------------------------------------------------
 // 11. address strings: 'ip:port' and ':port' (all interfaces)

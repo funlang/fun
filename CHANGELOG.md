@@ -19,6 +19,17 @@ This project records notable changes in the style of [Keep a Changelog](https://
   connection. The status table now includes the common 2xx/3xx/4xx/5xx codes,
   and `res.json` emits `application/json` without a charset parameter.
 
+- `http-server` gains a representation format layer and content negotiation.
+  `res.reply(name, value, opts)` and the wrappers `res.json`, `res.xml`,
+  `res.fd`, `res.form` and `res.binary` share one media-type/encoder table.
+  `req.accepts(names)` and `res.negotiate(req, offers)` resolve `Accept`
+  ranges with q-values and wildcards, returning 406 with `Vary: Accept` on a
+  miss. `res.file` serves a file with an ETag, conditional `GET`, single-range
+  `Range` (206/416), `Content-Disposition` and cache options. `res.sse()`
+  writes `text/event-stream` and returns a writer for events, JSON payloads,
+  comments and close. The static-file MIME table is shared and covers common
+  web, font, image and media extensions.
+
 - `lib-asm-a64` gains a third instruction batch: 32x32-to-64 multiply long
   (`smaddl`, `umaddl`, `smsubl`, `umsubl`, `smull`, `umull`, `smnegl`,
   `umnegl`), exclusive pair accesses (`ldxp`, `ldaxp`, `stxp`, `stlxp` with
