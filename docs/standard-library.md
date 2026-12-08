@@ -216,6 +216,44 @@ characters in values are rejected, and caller-supplied
 `Content-Length` values or an unsupported `Transfer-Encoding` gets 400 and the
 connection is closed.
 
+`res.reply(name, value, opts)` selects a representation from one internal
+format table. The short names are `json`, `xml`, `fd`, `text`, `html`, `csv`,
+`form`, `binary` and `sse`; a literal media type is also accepted. `opts` may
+carry `status`, `headers`, and for JSON `pretty` and `raw`.
+
+| helper | media type | body |
+|---|---|---|
+| `res.json(v, opts)` | `application/json` | JSON-encoded value; `pretty` sets indentation, `raw` skips encoding |
+| `res.xml(s, opts)` | `application/xml; charset=utf-8` | XML text |
+| `res.fd(v, opts)` | `text/fd; charset=utf-8` | FD-encoded value |
+| `res.form(m, opts)` | `application/x-www-form-urlencoded; charset=utf-8` | URL-encoded map |
+| `res.binary(data, type)` | `application/octet-stream` or `type` | raw bytes |
+
+`req.accepts(['json', 'xml'])` returns the best offered name for the request's
+`Accept` header, or `nil`. `res.negotiate(req, [json: true, xml: true])`
+returns the chosen key and adds `Vary: Accept`; when nothing matches it sends
+406 and returns `nil`. The caller dispatches on the returned key.
+
+`res.file(path, opts)` serves a file with an ETag, conditional `GET`
+(`If-None-Match`), single-range `Range` requests (206/416) and optional
+`download`, `type`, `maxAge` and `etag: false` options. The body is read whole;
+use a streaming server for very large media.
+
+`res.sse()` writes the `text/event-stream` headers immediately and returns a
+writer. The connection is delimited by close because the stream length is
+unknown:
+
+```fun
+fun events(req, res)
+  var e = res.sse();
+  e.send('hello');
+  e.send('two', [event: 'tick', id: '7']);
+  e.json([ok: true]);
+  e.comment('done');
+  e.close();
+end fun;
+```
+
 Uploaded forms are available directly; `HttpMultipartWriter` builds the same
 bodies for client uploads:
 

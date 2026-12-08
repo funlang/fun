@@ -75,6 +75,46 @@ auth default scheme: True
 auth custom 401: True
 auth custom challenge: True
 auth custom body: True
+fmt json ct: True
+fmt json body: True
+fmt scalar json: True
+fmt xml ct: True
+fmt xml body: True
+fmt fd ct: True
+fmt fd body: True
+fmt raw json: True
+accepts default: True
+accepts xml: True
+accepts none: True
+negotiate xml: True
+negotiate xml ct: True
+negotiate vary: True
+negotiate xml body: True
+negotiate 406: True
+file 200: True
+file ct: True
+file etag: True
+file ranges: True
+file body: True
+file head cl: True
+file head no body: True
+file range 206: True
+file range cr: True
+file range body: True
+file range 416: True
+file range 416 cr: True
+file etag 304: True
+file etag 304 no body: True
+file download: True
+file max-age: True
+sse 200: True
+sse ct: True
+sse no cl: True
+sse data: True
+sse event: True
+sse id: True
+sse json: True
+sse comment: True
 addr ip:port: True
 addr :port: True
 ok
