@@ -97,6 +97,33 @@ fun badHeaderH(req, res)
   res.text('bad');
 end fun;
 
+fun noContentH(req, res)
+  res.status(204).header('X-Test', 'yes').send('ignored');
+end fun;
+
+fun notModifiedH(req, res)
+  res.status(304).header('X-Test', 'yes').send('ignored');
+end fun;
+
+fun dupContentTypeH(req, res)
+  res.header('content-type', 'application/vnd.api+json');
+  res.json([ok: true]);
+end fun;
+
+fun dupContentLengthH(req, res)
+  res.header('Content-Length', '999');
+  res.text('hello');
+end fun;
+
+fun nulHeaderH(req, res)
+  res.header('X-Bad', 'a' & 0.toChar() & 'b');
+  res.text('bad');
+end fun;
+
+fun acceptH(req, res)
+  res.text(req.header('accept') or '');
+end fun;
+
 var users = new [];
 var ua = new [];
 ua['pass'] = 'secret';
@@ -196,6 +223,12 @@ s.get('/clearcookie', clearCookieH);
 s.get('/multi', multiH);
 s.get('/badheader', badHeaderH);
 s.get('/boom', boom);
+s.get('/204', noContentH);
+s.get('/304', notModifiedH);
+s.get('/dupct', dupContentTypeH);
+s.get('/dupcl', dupContentLengthH);
+s.get('/nulheader', nulHeaderH);
+s.get('/accept', acceptH);
 var secure = s.group('/secure');
 secure.Use(HttpBasicAuth(verifyBasic, [realm: 'api']));
 secure.get('/me', secureMe);
@@ -261,9 +294,74 @@ CloseSocket(c4);
 var c5 = rq(p, 'HEAD / HTTP/1.1\r\nHost: t\r\n\r\n');
 pump(s, 5);
 var r5 = RecvSome(c5, 4096);
-?. 'head 405: ' & hasRe(r5, %^HTTP/1\.1\x20405%);
-?. 'head allow: ' & hasRe(r5, %Allow:\x20GET%);
+?. 'head 200: ' & hasRe(r5, %^HTTP/1\.1\x20200%);
+?. 'head cl: ' & hasRe(r5, %Content-Length:\x205%);
+?. 'head no body: ' & (r5.subpos('hello') < 0);
 CloseSocket(c5);
+
+var c5m = rq(p, 'HEAD /missing HTTP/1.1\r\nHost: t\r\n\r\n');
+pump(s, 5);
+var r5m = RecvSome(c5m, 4096);
+?. 'head missing 404: ' & hasRe(r5m, %^HTTP/1\.1\x20404%);
+?. 'head missing no body: ' & (r5m.subpos('not found') < 0);
+CloseSocket(c5m);
+
+//--------------------------------------------------------------
+// 3b. body-less statuses and case-insensitive header handling
+//--------------------------------------------------------------
+var c204 = getReq(p, '/204');
+pump(s, 5);
+var r204 = RecvSome(c204, 4096);
+?. '204 status: ' & hasRe(r204, %^HTTP/1\.1\x20204%);
+?. '204 no cl: ' & (r204.subpos('Content-Length') < 0);
+?. '204 no body: ' & (r204.subpos('ignored') < 0);
+CloseSocket(c204);
+
+var c304 = getReq(p, '/304');
+pump(s, 5);
+var r304 = RecvSome(c304, 4096);
+?. '304 status: ' & hasRe(r304, %^HTTP/1\.1\x20304%);
+?. '304 no cl: ' & (r304.subpos('Content-Length') < 0);
+?. '304 no body: ' & (r304.subpos('ignored') < 0);
+CloseSocket(c304);
+
+var cDct = getReq(p, '/dupct');
+pump(s, 5);
+var rDct = RecvSome(cDct, 4096);
+?. 'dup ct custom: ' & hasRe(rDct, %application/vnd\.api\+json%);
+?. 'dup ct no default: ' & (rDct.subpos('application/json') < 0);
+CloseSocket(cDct);
+
+var cDcl = getReq(p, '/dupcl');
+pump(s, 5);
+var rDcl = RecvSome(cDcl, 4096);
+?. 'dup cl ignored: ' & (rDcl.subpos('999') < 0);
+?. 'dup cl actual: ' & hasRe(rDcl, %Content-Length:\x205%);
+CloseSocket(cDcl);
+
+var cNul = getReq(p, '/nulheader');
+pump(s, 5);
+var rNul = RecvSome(cNul, 4096);
+?. 'nul header 500: ' & hasRe(rNul, %^HTTP/1\.1\x20500%);
+CloseSocket(cNul);
+
+var cAcc = rq(p, 'GET /accept HTTP/1.1\r\nHost: t\r\nAccept: application/json\r\nAccept: text/html\r\n\r\n');
+pump(s, 5);
+var rAcc = RecvSome(cAcc, 4096);
+?. 'accept joined: ' & (rAcc.subpos('application/json, text/html') >= 0);
+CloseSocket(cAcc);
+
+var cCl = rq(p, 'POST /echo HTTP/1.1\r\nHost: t\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\nx');
+pump(s, 5);
+var rCl = RecvSome(cCl, 4096);
+?. 'dup request cl 400: ' & hasRe(rCl, %^HTTP/1\.1\x20400%);
+CloseSocket(cCl);
+
+var cTe = rq(p, 'POST /echo HTTP/1.1\r\nHost: t\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n');
+pump(s, 5);
+var rTe = RecvSome(cTe, 4096);
+?. 'te request 400: ' & hasRe(rTe, %^HTTP/1\.1\x20400%);
+CloseSocket(cTe);
 
 //--------------------------------------------------------------
 // 4. POST body
@@ -332,7 +430,8 @@ var c13 = getReq(p, '/boom');
 pump(s, 5);
 var r13 = RecvSome(c13, 4096);
 ?. 'boom 500: ' & hasRe(r13, %^HTTP/1\.1\x20500%);
-?. 'boom message: ' & hasRe(r13, %kaboom%);
+?. 'boom no leak: ' & (r13.subpos('kaboom') < 0);
+?. 'boom generic: ' & hasRe(r13, %Internal\x20Server\x20Error%);
 CloseSocket(c13);
 
 //--------------------------------------------------------------
@@ -387,7 +486,7 @@ var c20 = getReq(p, '/badheader');
 pump(s, 5);
 var r20 = RecvSome(c20, 4096);
 ?. 'bad header 500: ' & hasRe(r20, %^HTTP/1\.1\x20500%);
-?. 'bad header message: ' & hasRe(r20, %invalid\x20header%);
+?. 'bad header no leak: ' & (r20.subpos('invalid header') < 0);
 CloseSocket(c20);
 
 //--------------------------------------------------------------

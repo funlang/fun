@@ -6,23 +6,41 @@ param 200: True
 param json: True
 missing 404: True
 extra-seg 404: True
-head 405: True
-head allow: True
+head 200: True
+head cl: True
+head no body: True
+head missing 404: True
+head missing no body: True
+204 status: True
+204 no cl: True
+204 no body: True
+304 status: True
+304 no cl: True
+304 no body: True
+dup ct custom: True
+dup ct no default: True
+dup cl ignored: True
+dup cl actual: True
+nul header 500: True
+accept joined: True
+dup request cl 400: True
+te request 400: True
 post echo: True
 del 405: True
-order after 405: A><AA><AA><AA><AA><AA><AA><A
+order after 405: A><AA><AA><AA><AA><AA><AA><AA><AA><AA><AA>A><AA><AA><AA><A
 api no-token 401: True
-order after 401: A><AA><AA><AA><AA><AA><AA><AA>a><A
+order after 401: A><AA><AA><AA><AA><AA><AA><AA><AA><AA><AA>A><AA><AA><AA><AA>a><A
 api token 200: True
 api body: True
-order after 200: A><AA><AA><AA><AA><AA><AA><AA>a><AA>a><a<A
+order after 200: A><AA><AA><AA><AA><AA><AA><AA><AA><AA><AA>A><AA><AA><AA><AA>a><AA>a><a<A
 static 200: True
 static ctype: True
 static body: True
 static miss 404: True
 traversal 404: True
 boom 500: True
-boom message: True
+boom no leak: True
+boom generic: True
 query decoded: True
 query fresh: True
 form decoded: True
@@ -32,7 +50,7 @@ cookie set theme: True
 cookie cleared: True
 multi header: True
 bad header 500: True
-bad header message: True
+bad header no leak: True
 auth ok 200: True
 auth user: True
 auth role: True

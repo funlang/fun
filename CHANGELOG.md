@@ -6,6 +6,19 @@ This project records notable changes in the style of [Keep a Changelog](https://
 
 ## [Unreleased]
 
+- `http-server` now follows the HTTP/1.1 framing rules for bodies and
+  metadata. `HEAD` reuses the matching `GET` route and sends the same
+  `Content-Length` without a body. `204`, `304` and `1xx` never carry a body
+  or `Content-Length`; `205` sends `Content-Length: 0`. Caller-supplied
+  `Content-Length`/`Transfer-Encoding` are dropped, so a response cannot end
+  up with duplicate framing. Header names are case-insensitive and validated
+  against RFC token characters, values reject control characters, and a
+  handler failure returns a generic 500 instead of leaking exception text.
+  Conflicting request `Content-Length` values and unsupported
+  `Transfer-Encoding` requests are rejected with 400 and close the
+  connection. The status table now includes the common 2xx/3xx/4xx/5xx codes,
+  and `res.json` emits `application/json` without a charset parameter.
+
 - `lib-asm-a64` gains a third instruction batch: 32x32-to-64 multiply long
   (`smaddl`, `umaddl`, `smsubl`, `umsubl`, `smull`, `umull`, `smnegl`,
   `umnegl`), exclusive pair accesses (`ldxp`, `ldaxp`, `stxp`, `stlxp` with

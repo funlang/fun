@@ -52,12 +52,51 @@ var HTTP_CODEs = [
   @100: 'Continue',
   @101: 'Switching Protocols',
   @200: 'OK',
+  @201: 'Created',
+  @202: 'Accepted',
+  @204: 'No Content',
+  @205: 'Reset Content',
+  @206: 'Partial Content',
+  @301: 'Moved Permanently',
+  @302: 'Found',
+  @303: 'See Other',
+  @304: 'Not Modified',
+  @307: 'Temporary Redirect',
+  @308: 'Permanent Redirect',
   @400: 'Bad Request',
   @401: 'Unauthorized',
   @403: 'Forbidden',
   @404: 'Not Found',
-  @500: 'Internal Server Error'
+  @405: 'Method Not Allowed',
+  @406: 'Not Acceptable',
+  @408: 'Request Timeout',
+  @409: 'Conflict',
+  @410: 'Gone',
+  @411: 'Length Required',
+  @412: 'Precondition Failed',
+  @413: 'Payload Too Large',
+  @415: 'Unsupported Media Type',
+  @422: 'Unprocessable Entity',
+  @429: 'Too Many Requests',
+  @500: 'Internal Server Error',
+  @501: 'Not Implemented',
+  @502: 'Bad Gateway',
+  @503: 'Service Unavailable',
+  @504: 'Gateway Timeout'
 ];
+
+// Case-insensitive response-header lookup. Fun map keys are case-sensitive,
+// but HTTP field names are not, so every semantic check goes through this.
+fun HttpHeaderGet(headers, name)
+  var want = name.lower();
+  for k: v in headers do
+    if k.lower() = want then
+      result = v;
+      return;
+    end if;
+  end do;
+  result = nil;
+end fun;
 
 var HTTP_BUFSIZE = 8192;    // TCP read chunk (same on both backends)
 
@@ -314,11 +353,13 @@ class HttpBase(ip, port, onGet) # onGet(req/res, header, body, sock, args)
 
   fun HttpCode(c)
     c = c or 400;
-    result = 'HTTP/1.1 $c '.eval() & HTTP_CODEs['@' & c] & '\r\n'.escape();
+    var reason = HTTP_CODEs['@' & c];
+    if reason = nil then reason = 'Unknown'; end if;
+    result = 'HTTP/1.1 $c $reason\r\n'.escape().eval();
   end fun;
 
   fun Reply200(s, sock, headers)
-    this.ReplyWithCode(s, 200, sock, headers);
+    this.ReplyWithCode(s, 200, sock, headers, nil);
   end fun;
 
   fun ContentType()
@@ -326,23 +367,53 @@ class HttpBase(ip, port, onGet) # onGet(req/res, header, body, sock, args)
   end fun;
 
   fun Reply404(s, sock)
-    this.ReplyWithCode(s, 404, sock);
+    this.ReplyWithCode(s, 404, sock, nil, nil);
   end fun;
 
-  fun ReplyWithCode(s, code, sock, headers)
+  fun ReplyWithCode(s, code, sock, headers, method)
     if code = nil then
       code = 200;
     end if;
-    this.Reply(this.HttpText(s, code, headers), sock);
+    this.Reply(this.HttpText(s, code, headers, method), sock);
   end fun;
 
-  fun HttpText(s, code, headers)
-    headers = headers or new []; //?. headers.@toJson();
-    if headers['Content-Type'] = nil then
-      headers['Content-Type'] = this.ContentType();
-    end if; //?. headers.@toJson();
-    var i = s.length();
-    result = this.HttpCode(code) & this.HttpHeaders(headers) & 'Content-Length: $i\r\n\r\n$s'.escape().eval();
+  // Build one HTTP/1.1 response. `method` is the request method: HEAD keeps
+  // the Content-Length of the equivalent GET but sends no body. 204, 304 and
+  // 1xx never carry a body or Content-Length. 205 carries Content-Length: 0.
+  // Caller-supplied Content-Length/Transfer-Encoding are dropped so a response
+  // cannot end up with duplicate or conflicting framing.
+  fun HttpText(s, code, headers, method)
+    headers = headers or new [];
+    method  = (method or 'GET').upper();
+    code    = code or 200;
+    var body = s or '';
+    var informational = code >= 100 and code < 200;
+    var noBody  = method = 'HEAD' or code = 204 or code = 304 or informational;
+    var noCL    = code = 204 or code = 304 or informational;
+    var zeroCL  = code = 205;
+    var out = new [];
+    for k: v in headers do
+      var kl = k.lower();
+      if kl <> 'content-length' and kl <> 'transfer-encoding' then
+        out[k] = v;
+      end if;
+    end do;
+    if not zeroCL and (not noBody or method = 'HEAD') and
+       HttpHeaderGet(out, 'Content-Type') = nil then
+      out['Content-Type'] = this.ContentType();
+    end if;
+    var blen = body.length();
+    var text = this.HttpCode(code) & this.HttpHeaders(out);
+    if zeroCL then
+      text &= 'Content-Length: 0' & 13.toChar() & 10.toChar();
+    elsif not noCL then
+      text &= 'Content-Length: $blen\r\n'.escape().eval();
+    end if;
+    text &= 13.toChar() & 10.toChar();
+    if not noBody and not zeroCL then
+      text &= body;
+    end if;
+    result = text;
   end fun;
 
   fun HttpHeaders(headers)

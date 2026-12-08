@@ -6,6 +6,16 @@
 
 ## [Unreleased]
 
+- `http-server` 现在按 HTTP/1.1 规则处理 body 与响应元数据。`HEAD` 复用匹配
+  的 `GET` 路由，返回相同的 `Content-Length` 但不发送 body；`204`、`304`
+  和 `1xx` 不发送 body 与 `Content-Length`，`205` 发送
+  `Content-Length: 0`。调用方设置的 `Content-Length`/`Transfer-Encoding`
+  会被丢弃，响应不会出现重复 framing。header 名按 RFC token 字符校验并
+  大小写不敏感，header 值拒绝控制字符；处理器抛错时返回通用 500，不再把
+  异常文本发给客户端。请求中冲突的 `Content-Length` 和不支持的
+  `Transfer-Encoding` 返回 400 并关闭连接。状态表补齐常用 2xx/3xx/4xx/5xx，
+  `res.json` 改为不带 charset 参数的 `application/json`。
+
 - `lib-asm-a64` 新增第三批指令：32x32→64 的长乘法（`smaddl`、`umaddl`、
   `smsubl`、`umsubl`、`smull`、`umull`、`smnegl`、`umnegl`）、独占对访问
   （`ldxp`、`ldaxp`、`stxp`、`stlxp`，状态寄存器为 W）、`dmb`/`dsb`/`isb`
