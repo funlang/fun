@@ -54,6 +54,9 @@
 //     `*` wildcard tail; a path that matches under another method answers 405
 //     with Allow; no match answers 404. (`*` captures the remaining path in
 //     req.param('*').)
+//   * HEAD reuses the GET handler unless an explicit HEAD route exists. The
+//     response keeps GET's Content-Length but sends no body. 204/304/1xx send
+//     neither a body nor Content-Length; 205 sends Content-Length: 0.
 //   * single-threaded poll loop: handlers must not block. The base keeps the
 //     HTTP framing and keep-alive (lib-winsock-base).
 //   * Windows: the winsock backend has no RunOnce/Run and its Start takes
@@ -175,15 +178,31 @@ fun _hasCtl(s)
   result = s.subpos(13.toChar()) >= 0 or s.subpos(10.toChar()) >= 0;
 end fun;
 
+// RFC 7230 token characters for header field names.
+var _HTTP_TCHARS = "!#$%&'*+-.^_`|~0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
+fun _isTChar(b)
+  result = _HTTP_TCHARS.subpos(b.toChar()) >= 0;
+end fun;
+
 fun _checkHeader(k, v)
   var ks = '' & k;
   var vs = '' & v;
-  if ks = '' or _hasCtl(ks) or ks.subpos(':') >= 0 then
+  if ks = '' or ks.length() > 256 then
     raise 'http-server: invalid header name or value';
   end if;
-  if _hasCtl(vs) then
-    raise 'http-server: invalid header name or value';
-  end if;
+  for i = 0 to ks.length() - 1 do
+    if not _isTChar(ks.toByte(i)) then
+      raise 'http-server: invalid header name or value';
+    end if;
+  end do;
+  for i = 0 to vs.length() - 1 do
+    var b = vs.toByte(i);
+    // HTAB is the only control character allowed in a field value.
+    if (b < 32 and b <> 9) or b = 127 then
+      raise 'http-server: invalid header name or value';
+    end if;
+  end do;
 end fun;
 
 // names: RFC token-ish; values: no control/separator characters
@@ -421,13 +440,38 @@ fun _dispatch(app, req, res)
     end if;
   end do;
 
+  // HEAD is GET without the body. Prefer an explicit HEAD route (handled
+  // above), otherwise reuse the GET handler.
+  if best = nil and req.method = 'HEAD' then
+    for rt in app.routes do
+      if rt.method = 'GET' then
+        var gps = _matchPath(segs, rt.segs);
+        if gps <> nil then
+          var gsc = _scorePath(rt.segs);
+          if gsc > bestSc then
+            best   = rt;
+            bestSc = gsc;
+            req.params = gps;
+          end if;
+        end if;
+      end if;
+    end do;
+  end if;
+
   if best = nil then
     if allow.@count() > 0 then
       var av = '';
+      var seen = new [];
       for m in allow do
-        if av <> '' then av &= ', '; end if;
-        av &= m;
+        if seen[m] = nil then
+          if av <> '' then av &= ', '; end if;
+          av &= m;
+          seen[m] = true;
+        end if;
       end do;
+      if seen['GET'] <> nil and seen['HEAD'] = nil then
+        av &= ', HEAD';
+      end if;
       res.status(405).header('Allow', av).text('method not allowed');
     else
       res.status(404).text('not found');
@@ -506,9 +550,12 @@ end class;
 class HttpRes()
   var sock   = nil;
   var server = nil;      // the Server.HTTP instance
+  var reqMethod = 'GET'; // request method, for HEAD/body rules
   var code   = 0;
   var hdrs   = nil;
   var sent   = false;
+  var sending = false;
+  var closeAfter = false;
   var preSend = nil;
 
   fun status(c)
@@ -518,7 +565,16 @@ class HttpRes()
 
   fun header(k, v)
     _checkHeader(k, v);
-    hdrs[k] = v;
+    // HTTP field names are case-insensitive. Replace any existing spelling
+    // instead of emitting a second line (Content-Type, Content-Length, ...).
+    var nh = new [];
+    for kk: vv in hdrs do
+      if kk.lower() <> k.lower() then
+        nh[kk] = vv;
+      end if;
+    end do;
+    nh[k] = v;
+    hdrs = nh;
     result = this;
   end fun;
 
@@ -526,10 +582,14 @@ class HttpRes()
   // Values are validated, so the embedded CRLF cannot come from input.
   fun addHeader(k, v)
     _checkHeader(k, v);
-    if hdrs[k] = nil then
+    var ek = nil;
+    for kk: vv in hdrs do
+      if kk.lower() = k.lower() then ek = kk; end if;
+    end do;
+    if ek = nil then
       hdrs[k] = v;
     else
-      hdrs[k] = hdrs[k] & 13.toChar() & 10.toChar() & k & ': ' & v;
+      hdrs[ek] = hdrs[ek] & 13.toChar() & 10.toChar() & k & ': ' & v;
     end if;
     result = this;
   end fun;
@@ -562,37 +622,56 @@ class HttpRes()
   end fun;
 
   fun send(s)
-    if sent then
+    if sent or sending then
       raise 'http-server: response already sent';
     end if;
-    if preSend <> nil then
-      var ps = preSend;
-      preSend = nil;
-      for i = 0 to ps.@count() - 1 do
-        var f = ps[i];
-        f(this, s);
-      end do;
-    end if;
-    sent = true;
-    if code <= 0 then
-      code = 200;
-    end if;
-    server.ReplyWithCode(s, code, sock, hdrs);
+    sending = true;
+    try
+      if preSend <> nil then
+        var ps = preSend;
+        preSend = nil;
+        for i = 0 to ps.@count() - 1 do
+          var f = ps[i];
+          f(this, s);
+        end do;
+      end if;
+      if code <= 0 then
+        code = 200;
+      end if;
+      if closeAfter and server <> nil and sock <> nil then
+        var cc = server.clients['@' & sock];
+        if cc <> nil then cc.close = true; end if;
+      end if;
+      server.ReplyWithCode(s, code, sock, hdrs, reqMethod);
+      sent = true;
+      sending = false;
+    except
+      // The outer request handler may still send a 500 if nothing went out.
+      sending = false;
+      raise @;
+    end try;
     result = true;
   end fun;
 
   fun text(s)
-    hdrs['Content-Type'] = 'text/plain; charset=utf-8';
+    if HttpHeaderGet(hdrs, 'Content-Type') = nil then
+      this.header('Content-Type', 'text/plain; charset=utf-8');
+    end if;
     result = this.send(s);
   end fun;
 
   fun html(s)
-    hdrs['Content-Type'] = 'text/html; charset=utf-8';
+    if HttpHeaderGet(hdrs, 'Content-Type') = nil then
+      this.header('Content-Type', 'text/html; charset=utf-8');
+    end if;
     result = this.send(s);
   end fun;
 
   fun json(v)
-    hdrs['Content-Type'] = 'application/json; charset=utf-8';
+    if HttpHeaderGet(hdrs, 'Content-Type') = nil then
+      // RFC 8259 defines no charset parameter for application/json.
+      this.header('Content-Type', 'application/json');
+    end if;
     result = this.send(v.@toJson(json: true));
   end fun;
 
@@ -793,6 +872,8 @@ class HttpServer(addr)
     r.queryS = new [];
     r.params = new [];
     r.cookies = new [];
+    var clVals = new [];
+    var hasTE  = false;
 
     var lines = split(/\r?\n/, header);
     if lines.@count() > 0 then
@@ -806,7 +887,21 @@ class HttpServer(addr)
       if ln <> '' then
         var c = ln.subpos(':');
         if c > 0 then
-          r.headS[_trim(ln.substr(0, c)).lower()] = _trim(ln.substr(c + 1));
+          var hn = _trim(ln.substr(0, c)).lower();
+          var hv = _trim(ln.substr(c + 1));
+          if hn <> '' then
+            if hn = 'content-length' then clVals.@add(hv); end if;
+            if hn = 'transfer-encoding' then hasTE = true; end if;
+            if r.headS[hn] = nil then
+              r.headS[hn] = hv;
+            elsif hn = 'cookie' then
+              r.headS[hn] &= '; ' & hv;
+            else
+              // Repeated list-valued fields (Accept, Vary, ...) are equivalent
+              // to one comma-separated field.
+              r.headS[hn] &= ', ' & hv;
+            end if;
+          end if;
         end if;
       end if;
     end do;
@@ -823,13 +918,40 @@ class HttpServer(addr)
     var res = HttpRes();
     res.sock   = sock;
     res.server = app.http;
+    res.reqMethod = r.method;
     res.hdrs   = new [];
+
+    // Reject ambiguous request framing before dispatch. Chunked requests are
+    // not implemented, and conflicting Content-Length values are a smuggling
+    // risk behind proxies.
+    if hasTE then
+      res.closeAfter = true;
+      res.status(400).text('bad request');
+      return;
+    end if;
+    if clVals.@count() > 0 then
+      var first = clVals[0];
+      if first.match(/^\d++$/).@@() = '' then
+        res.closeAfter = true;
+        res.status(400).text('bad request');
+        return;
+      end if;
+      for cv in clVals do
+        if cv <> first then
+          res.closeAfter = true;
+          res.status(400).text('bad request');
+          return;
+        end if;
+      end do;
+    end if;
 
     try
       _runChain(app.mws, 0, r, res, _dispatchFinal);
     except
-      if not res.sent then
-        res.status(500).header('Content-Type', 'text/plain; charset=utf-8').send('Internal Error: ' & @);
+      if not res.sent and not res.sending then
+        // Never put exception text on the wire. Hosts that need details can
+        // wrap handlers or use the access logger's status column.
+        res.status(500).header('Content-Type', 'text/plain; charset=utf-8').send('Internal Server Error');
       end if;
     end try;
   end fun;

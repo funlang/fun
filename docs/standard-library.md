@@ -205,6 +205,17 @@ components. `UrlBuild` accepts the same fields and preserves empty `?`/`#`.
 
 ## HTTP helpers
 
+On the response side, `res.send` writes the body as-is. `res.text`, `res.html`
+and `res.json` set a default `Content-Type` only when the caller has not set
+one, so a custom media type is preserved. `res.json` emits `application/json`
+without a charset parameter. `HEAD` reuses the matching `GET` route and returns
+the same `Content-Length` without a body; `204`, `304` and `1xx` send neither a
+body nor `Content-Length`. Response header names are case-insensitive, control
+characters in values are rejected, and caller-supplied
+`Content-Length`/`Transfer-Encoding` are ignored. A request with conflicting
+`Content-Length` values or an unsupported `Transfer-Encoding` gets 400 and the
+connection is closed.
+
 Uploaded forms are available directly; `HttpMultipartWriter` builds the same
 bodies for client uploads:
 

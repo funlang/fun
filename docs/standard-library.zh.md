@@ -188,6 +188,15 @@ query/fragment 是原始字符串；需要编码时用 `PercentEncode`/`UrlEncod
 
 ## HTTP 辅助
 
+响应侧 `res.send` 原样发送 body；`res.text`、`res.html`、`res.json` 只在
+调用方没有设置 `Content-Type` 时补默认值，因此自定义媒体类型不会被覆盖。
+`res.json` 使用不带 charset 的 `application/json`。`HEAD` 自动复用匹配的
+`GET` 路由，返回相同的 `Content-Length` 但不发送 body；`204`、`304` 和
+`1xx` 不发送 body 与 `Content-Length`。响应 header 名大小写不敏感，值中的
+控制字符会被拒绝；调用方设置的 `Content-Length`/`Transfer-Encoding` 会被
+忽略。请求里冲突的 `Content-Length` 或不支持的 `Transfer-Encoding` 返回
+400 并关闭连接。
+
 上传表单直接从请求读取；客户端上传用 `HttpMultipartWriter` 生成同样的 body：
 
 ```fun
