@@ -8,6 +8,7 @@ source, see [building.md](building.md).
 
 - [Release archives](#release-archives)
 - [macOS and Linux](#macos-and-linux)
+- [Containers](#containers)
 - [Windows](#windows)
 - [What is in an archive](#what-is-in-an-archive)
 - [Runtime requirements](#runtime-requirements)
@@ -57,6 +58,18 @@ the links somewhere already on `PATH`.
 To install an extracted archive offline, run `./install.sh --local` from its
 root. `install.sh` is included in every Unix archive (not only macOS) and also
 creates `funcmd` and `funcmd-safe` compatibility symlinks.
+
+## Containers
+
+Official-style images are built from the repository `Dockerfile`:
+
+```bash
+docker run --rm funlang/fun:latest
+docker run --rm -v "$PWD:/app:ro" funlang/fun:latest /app/hello.fun
+```
+
+The Debian and distroless variants, Compose examples, multi-stage application
+builds and publishing steps are in [docker/README.md](../docker/README.md).
 
 ## Windows
 

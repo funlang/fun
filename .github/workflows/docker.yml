@@ -1,0 +1,158 @@
+name: docker
+
+# Build multi-arch Fun images on stable releases, nightly releases, and a daily
+# schedule. Pushing to Docker Hub needs DOCKERHUB_USERNAME and DOCKERHUB_TOKEN
+# in the repository secrets. Without them the workflow builds only.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Fun version without the leading v (for example 9.5.9)"
+        required: true
+        type: string
+      push:
+        description: "Push to Docker Hub"
+        required: false
+        default: false
+        type: boolean
+  schedule:
+    - cron: "0 4 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      nightly: ${{ steps.resolve.outputs.nightly }}
+    steps:
+      - id: resolve
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "release" ]; then
+            version="${REF_NAME#v}"
+            if [ "$PRERELEASE" = "true" ]; then
+              nightly=true
+            else
+              nightly=false
+            fi
+          elif [ "$EVENT" = "workflow_dispatch" ]; then
+            version="$INPUT_VERSION"
+            nightly=false
+          else
+            tag="$(curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" \
+              https://api.github.com/repos/funlang/fun/releases \
+              | jq -r '[.[] | select(.prerelease)][0].tag_name // empty')"
+            if [ -z "$tag" ]; then
+              echo "::error::no nightly release found"
+              exit 1
+            fi
+            version="${tag#v}"
+            nightly=true
+          fi
+          if [ -z "$version" ]; then
+            echo "::error::empty version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "nightly=$nightly" >> "$GITHUB_OUTPUT"
+
+  creds:
+    runs-on: ubuntu-latest
+    outputs:
+      push: ${{ steps.check.outputs.push }}
+    steps:
+      - id: check
+        env:
+          USER: ${{ secrets.DOCKERHUB_USERNAME }}
+          TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          REQUESTED: ${{ github.event_name == 'release' || github.event_name == 'schedule' || inputs.push }}
+        run: |
+          if [ -n "$USER" ] && [ -n "$TOKEN" ] && [ "$REQUESTED" = "true" ]; then
+            echo "push=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "push=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Docker Hub credentials are missing or push is disabled; building without pushing"
+          fi
+
+  build:
+    needs: [meta, creds]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [debian, distroless]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-qemu-action@v3
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Resolve tags
+        id: tags
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          NIGHTLY: ${{ needs.meta.outputs.nightly }}
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          set -euo pipefail
+          suffix=""
+          if [ "$VARIANT" = "distroless" ]; then suffix="-distroless"; fi
+          if [ "$NIGHTLY" = "true" ]; then
+            tags="funlang/fun:nightly${suffix}"
+          else
+            major="${VERSION%%.*}"
+            minor="${VERSION%.*}"
+            tags="funlang/fun:${VERSION}${suffix}"
+            tags="$tags,funlang/fun:${minor}${suffix}"
+            tags="$tags,funlang/fun:${major}${suffix}"
+            if [ "$VARIANT" = "debian" ]; then
+              tags="$tags,funlang/fun:${VERSION}-debian,funlang/fun:latest"
+            else
+              tags="$tags,funlang/fun:latest-distroless"
+            fi
+          fi
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+
+      - name: Login to Docker Hub
+        if: needs.creds.outputs.push == 'true'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          target: ${{ matrix.variant }}
+          platforms: linux/amd64,linux/arm64
+          push: ${{ needs.creds.outputs.push == 'true' }}
+          tags: ${{ steps.tags.outputs.tags }}
+          build-args: |
+            FUN_VERSION=${{ needs.meta.outputs.version }}
+          labels: |
+            org.opencontainers.image.title=Fun
+            org.opencontainers.image.description=Small, zero-dependency scripting language
+            org.opencontainers.image.url=https://funlang.org
+            org.opencontainers.image.source=https://github.com/funlang/fun
+            org.opencontainers.image.version=${{ needs.meta.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=MIT
+          cache-from: type=gha,scope=${{ matrix.variant }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.variant }}
+          provenance: ${{ needs.creds.outputs.push == 'true' }}
+          sbom: ${{ needs.creds.outputs.push == 'true' }}
