@@ -1,0 +1,39 @@
+# Run from the repository root:
+#   docker compose -f docker/compose.yaml run --build --rm hello
+#   docker compose -f docker/compose.yaml --profile http up --build http
+#
+# The default image is the Debian variant. For the distroless variant, change
+# image to funlang/fun:latest-distroless and user to "65532:65532".
+
+x-fun: &fun
+  image: funlang/fun:latest
+  build:
+    context: ..
+    dockerfile: Dockerfile
+    args:
+      FUN_VERSION: "9.5.9"
+  working_dir: /app
+  volumes:
+    - ..:/app:ro
+  environment:
+    FUN_HOME: /tmp/.fun
+  read_only: true
+  tmpfs:
+    - /tmp
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  user: "10001:10001"
+
+services:
+  hello:
+    <<: *fun
+    command: ["/app/docker/hello.fun"]
+
+  http:
+    <<: *fun
+    profiles: ["http"]
+    command: ["/app/docker/http-hello.fun"]
+    ports:
+      - "8080:8080"

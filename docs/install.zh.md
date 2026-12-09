@@ -7,6 +7,7 @@
 
 - [发布包](#发布包)
 - [macOS 与 Linux](#macos-与-linux)
+- [容器](#容器)
 - [Windows](#windows)
 - [压缩包里有什么](#压缩包里有什么)
 - [运行要求](#运行要求)
@@ -51,6 +52,18 @@ curl -fsSL https://raw.githubusercontent.com/funlang/fun/main/install.sh | sh
 要离线安装已解压的包，在包根目录运行 `./install.sh --local`。`install.sh`
 存在于每个 Unix 包（不只 macOS），并会创建 `funcmd` 与 `funcmd-safe`
 兼容符号链接。
+
+## 容器
+
+镜像由仓库根目录的 `Dockerfile` 构建：
+
+```bash
+docker run --rm funlang/fun:latest
+docker run --rm -v "$PWD:/app:ro" funlang/fun:latest /app/hello.fun
+```
+
+Debian 与 distroless 变体、Compose 示例、多阶段应用构建和发布步骤见
+[docker/README.zh.md](../docker/README.zh.md)。
 
 ## Windows
 

@@ -59,6 +59,11 @@ fun/test/expected/**   -text
 .gitignore      text eol=lf
 .gitattributes  text eol=lf
 
+# Container build files are read by Linux tooling and must stay LF.
+Dockerfile      text eol=lf
+*.Dockerfile    text eol=lf
+.dockerignore   text eol=lf
+
 # Cross-linker wrappers are POSIX shell scripts without an extension.
 src/prj/fun/darwin/clang        text eol=lf
 src/prj/fun/darwin/ld           text eol=lf
