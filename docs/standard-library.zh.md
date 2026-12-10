@@ -232,6 +232,25 @@ fun events(req, res)
 end fun;
 ```
 
+`app.ws(path, handler)` 注册 WebSocket 路由。握手由核心完成；处理器在 101
+之后拿到连接并注册回调：
+
+```fun
+app.ws('/ws/echo', (c) {
+  c.onOpen((x) { c.send('ready'); });
+  c.onText((m) { c.send('echo:' & m); });
+  c.onBinary((b) { c.sendBinary(b); });
+  c.onClose((code) { });
+});
+```
+
+`c.send`/`c.sendBinary` 发送文本或二进制帧；`c.ping`、`c.pong`、
+`c.close(code, reason)` 发送控制帧。`c.path`、`c.header(k)`、`c.query(k)`、
+`c.param(k)` 描述握手请求。`onPing`/`onPong` 观察控制帧，收到的 ping 会
+自动回 pong。分片消息在 `onText`/`onBinary` 之前完成重组。
+`app.ws(path, [maxPayload: n], handler)` 限制单条消息（默认 1 MiB），超限以
+1009 关闭；未知路径在升级前返回 404。
+
 上传表单直接从请求读取；客户端上传用 `HttpMultipartWriter` 生成同样的 body：
 
 ```fun

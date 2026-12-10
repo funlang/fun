@@ -6,6 +6,17 @@ This project records notable changes in the style of [Keep a Changelog](https://
 
 ## [Unreleased]
 
+- `http-server` gains WebSocket routes. `app.ws(path, handler)` registers a
+  route with the same `:name` and `*` matching as ordinary routes; the handler
+  runs after the core's RFC 6455 handshake and receives a connection with
+  `send`, `sendBinary`, `ping`, `pong`, `close`, `header`, `query`, `param`
+  and `onOpen`/`onText`/`onBinary`/`onPing`/`onPong`/`onClose`. Ping is
+  answered automatically, close echoes its status code, fragments are
+  reassembled before delivery, and `maxPayload` (default 1 MiB) closes with
+  1009 when exceeded. Unknown paths get 404 before the upgrade. `HttpBase`
+  adds optional `onWsUpgrade`/`onWsOpen`/`onWsClose` hooks; when unset, the
+  existing `Server.HTTP` behavior is unchanged.
+
 - `http-server` now follows the HTTP/1.1 framing rules for bodies and
   metadata. `HEAD` reuses the matching `GET` route and sends the same
   `Content-Length` without a body. `204`, `304` and `1xx` never carry a body

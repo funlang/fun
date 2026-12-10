@@ -226,6 +226,14 @@ class HttpBase(ip, port, onGet) # onGet(req/res, header, body, sock, args)
   var queue     = Stack();
   var connected = false;
   var onConnect = nil;
+  // Optional WebSocket lifecycle hooks. `onWsUpgrade` decides whether a
+  // matching Upgrade request may switch protocols (it writes the refusal
+  // itself); `onWsOpen` runs after the 101; `onWsClose` runs before a
+  // switched connection is removed. All are nil by default, so the existing
+  // Server.HTTP behavior is unchanged.
+  var onWsUpgrade = nil;
+  var onWsOpen    = nil;
+  var onWsClose   = nil;
 
   //--------------------------------------------------------------
   // platform hooks -- overridden by the backend
@@ -563,21 +571,29 @@ class HttpBase(ip, port, onGet) # onGet(req/res, header, body, sock, args)
           this.onGet(q.req, q.header, q.body, q.sock);
         end if;
       elsif header =~ /^Upgrade:\swebsocket$/mi then ?. 'WebSocket handshake response.';
-        var gzip = '';
-        c.gzip = not not (zlib and header =~ /Sec-WebSocket-Extensions:\x20permessage-deflate/);
-        if c.gzip then
-          gzip = 'Sec-WebSocket-Extensions: permessage-deflate; client_no_context_takeover; server_no_context_takeover
+        var allow = true;
+        if this.onWsUpgrade <> nil then allow = this.onWsUpgrade(req, header, sock); end if;
+        if allow then
+          var gzip = '';
+          c.gzip = not not (zlib and header =~ /Sec-WebSocket-Extensions:\x20permessage-deflate/);
+          if c.gzip then
+            gzip = 'Sec-WebSocket-Extensions: permessage-deflate; client_no_context_takeover; server_no_context_takeover
 ';
-        end if;
-        var accept = getWebSocketAccept(header.match(/^Sec-WebSocket-Key:\s*+(.++)$/mi).@(1));
-        Reply(HttpCode(101) & 'Upgrade: websocket
+          end if;
+          var accept = getWebSocketAccept(header.match(/^Sec-WebSocket-Key:\s*+(.++)$/mi).@(1));
+          Reply(HttpCode(101) & 'Upgrade: websocket
 Connection: Upgrade
 Sec-WebSocket-Accept: $accept
 $gzip
 '.eval(), sock);
-        c.wsHeader = header;
-        c.wsURL    = req;
-        c.wsMode   = true;
+          c.wsHeader = header;
+          c.wsURL    = req;
+          c.wsMode   = true;
+          if this.onWsOpen <> nil then this.onWsOpen(req, header, sock); end if;
+        else
+          c.text = '';
+          this.close(sock);
+        end if;
       else
         this.onGet(req, header, body, sock);
       end if;
@@ -598,6 +614,8 @@ $gzip
 
   fun close(sock)
     //?. 'close: ' & sock;
+    var c = clients['@' & sock];
+    if c <> nil and c.wsMode and this.onWsClose <> nil then this.onWsClose(sock); end if;
     clients['@' & sock] = nil;
     result = this.CloseSock(sock) = 0;
     if sock = handle then

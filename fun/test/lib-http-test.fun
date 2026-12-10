@@ -27,6 +27,33 @@ fun getReq(port, path)
   result = rq(port, 'GET ' & path & ' HTTP/1.1\r\nHost: t\r\n\r\n');
 end fun;
 
+// Client-to-server WebSocket frame: FIN+opcode, masked payload.
+fun wsFrame(op, s)
+  var m = new [0x12, 0x34, 0x56, 0x78];
+  var mask = 0x12.toChar() & 0x34.toChar() & 0x56.toChar() & 0x78.toChar();
+  var n = s.length();
+  var h = op.toChar();
+  if n <= 125 then
+    h &= (0x80 bit or n).toChar();
+  elsif n <= 65535 then
+    h &= (0x80 bit or 126).toChar() & ((n >> 8) bit and 0xff).toChar() & (n bit and 0xff).toChar();
+  else
+    h &= (0x80 bit or 127).toChar();
+    for i = 0 to 7 do
+      h &= ((n >> (56 - i * 8)) bit and 0xff).toChar();
+    end do;
+  end if;
+  var out = '';
+  for i = 0 to n - 1 do
+    out &= (s.toByte(i) bit xor m[i mod 4]).toChar();
+  end do;
+  result = h & mask & out;
+end fun;
+
+fun wsHandshake(port, path)
+  result = rq(port, 'GET ' & path & ' HTTP/1.1\r\nHost: t\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n');
+end fun;
+
 //--------------------------------------------------------------
 // handlers and middleware
 //--------------------------------------------------------------
@@ -293,6 +320,22 @@ s.get('/fmt/negotiate', fmtNegotiateH);
 s.get('/fmt/file', fmtFileH);
 s.get('/fmt/file-download', fmtFileDownloadH);
 s.get('/fmt/sse', fmtSseH);
+var wsOpen = 0;
+var wsClosed = 0;
+var wsRoom = '';
+s.ws('/ws/echo', (c) {
+  c.onOpen((x) { wsOpen += 1; });
+  c.onText((m) { c.send('echo:' & m); });
+  c.onBinary((b) { c.sendBinary('bin:' & b); });
+  c.onClose((code) { wsClosed = code; });
+});
+s.ws('/ws/:room', (c) {
+  wsRoom = c.param('room') & '?' & (c.query('x') or '');
+  c.onOpen((x) { c.send('open:' & c.param('room')); });
+});
+s.ws('/ws/small', [maxPayload: 4], (c) {
+  c.onText((m) { c.send(m); });
+});
 var secure = s.group('/secure');
 secure.Use(HttpBasicAuth(verifyBasic, [realm: 'api']));
 secure.get('/me', secureMe);
@@ -783,6 +826,68 @@ var rFss = RecvSome(cFss, 8192);
 ?. 'sse json: ' & hasRe(rFss, %data:\x20\{"ok":true\}%);
 ?. 'sse comment: ' & hasRe(rFss, %:\x20done%);
 CloseSocket(cFss);
+
+//--------------------------------------------------------------
+// 10b. WebSocket route: handshake, text, binary, ping, fragments, close
+//--------------------------------------------------------------
+var cws = wsHandshake(p, '/ws/echo');
+pump(s, 5);
+var rws = RecvSome(cws, 4096);
+?. 'ws 101: ' & hasRe(rws, %^HTTP/1\.1\x20101%);
+?. 'ws accept: ' & hasRe(rws, %Sec-WebSocket-Accept:\x20s3pPLMBiTxaQ9kYGzzhZRbK\+xOo=%);
+?. 'ws open: ' & (wsOpen = 1);
+
+?. 'ws text sent: ' & (SendAll(cws, wsFrame(0x81, 'hello')) = 11);
+pump(s, 5);
+var wText = RecvSome(cws, 4096);
+?. 'ws text frame: ' & (wText.length() = 12 and wText.toByte(0) = 0x81 and wText.toByte(1) = 10 and wText.substr(2) = 'echo:hello');
+
+?. 'ws bin sent: ' & (SendAll(cws, wsFrame(0x82, 'b1')) = 8);
+pump(s, 5);
+var wBin = RecvSome(cws, 4096);
+?. 'ws bin frame: ' & (wBin.length() = 8 and wBin.toByte(0) = 0x82 and wBin.toByte(1) = 6 and wBin.substr(2) = 'bin:b1');
+
+?. 'ws ping sent: ' & (SendAll(cws, wsFrame(0x89, 'hi')) = 8);
+pump(s, 5);
+var wPong = RecvSome(cws, 4096);
+?. 'ws pong frame: ' & (wPong.length() = 4 and wPong.toByte(0) = 0x8a and wPong.toByte(1) = 2 and wPong.substr(2) = 'hi');
+
+?. 'ws frag sent: ' & (SendAll(cws, wsFrame(0x01, 'he') & wsFrame(0x80, 'llo')) = 17);
+pump(s, 5);
+var wFrag = RecvSome(cws, 4096);
+?. 'ws frag frame: ' & (wFrag.length() = 12 and wFrag.substr(2) = 'echo:hello');
+
+var closePayload = ((1000 >> 8) bit and 0xff).toChar() & (1000 bit and 0xff).toChar();
+?. 'ws close sent: ' & (SendAll(cws, wsFrame(0x88, closePayload)) = 8);
+pump(s, 5);
+var wClose = RecvSome(cws, 4096);
+?. 'ws close frame: ' & (wClose.length() = 4 and wClose.toByte(0) = 0x88 and wClose.toByte(1) = 2);
+?. 'ws close code: ' & (wsClosed = 1000);
+
+// path parameters + query + a server-initiated frame on open
+var croom = wsHandshake(p, '/ws/lobby?x=7');
+pump(s, 5);
+var rRoom = RecvSome(croom, 4096);
+?. 'ws room 101: ' & hasRe(rRoom, %^HTTP/1\.1\x20101%);
+?. 'ws room open frame: ' & (rRoom.subpos('open:lobby') >= 0);
+?. 'ws room query: ' & (wsRoom = 'lobby?7');
+CloseSocket(croom);
+
+// maxPayload closes with 1009
+var csmall = wsHandshake(p, '/ws/small');
+pump(s, 5);
+RecvSome(csmall, 4096);
+SendAll(csmall, wsFrame(0x81, 'hello'));
+pump(s, 5);
+var wSmall = RecvSome(csmall, 4096);
+?. 'ws max payload close: ' & (wSmall.length() >= 4 and wSmall.toByte(0) = 0x88 and wSmall.toByte(2) = 0x03 and wSmall.toByte(3) = 0xf1);
+
+// unknown route is rejected before the upgrade
+var cNo = wsHandshake(p, '/no-ws-route');
+pump(s, 5);
+var rNo = RecvSome(cNo, 4096);
+?. 'ws unknown route 404: ' & hasRe(rNo, %^HTTP/1\.1\x20404%);
+CloseSocket(cNo);
 
 //--------------------------------------------------------------
 // 11. address strings: 'ip:port' and ':port' (all interfaces)
