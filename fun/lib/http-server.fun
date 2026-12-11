@@ -1294,6 +1294,258 @@ class HttpSse(res)
 end class;
 
 //--------------------------------------------------------------
+// WebSocket
+//--------------------------------------------------------------
+
+// One upgraded connection. The core handles the 101 handshake and frame
+// decoding; this object owns the server-to-client framing, fragment
+// reassembly and the user callbacks.
+class HttpWs()
+  var server = nil;
+  var sock = nil;
+  var raw = '';
+  var path = '';
+  var queryS = nil;
+  var headS = nil;
+  var params = nil;
+  var route = nil;
+  var maxPayload = 1048576;
+  var closed = false;
+  var closeSent = false;
+  var closeCode = 1006;
+  var closeFired = false;
+  var fragOp = 0;
+  var fragData = '';
+  var fragLen = 0;
+  var openFns = nil;
+  var textFns = nil;
+  var binFns = nil;
+  var closeFns = nil;
+  var pingFns = nil;
+  var pongFns = nil;
+
+  fun header(k)
+    result = this.headS[k.lower()];
+  end fun;
+
+  fun query(k)
+    result = this.queryS[k];
+  end fun;
+
+  fun param(k)
+    result = this.params[k];
+  end fun;
+
+  fun onOpen(fx)
+    if this.openFns = nil then this.openFns = new []; end if;
+    this.openFns.@add(fx);
+    result = this;
+  end fun;
+
+  fun onText(fx)
+    if this.textFns = nil then this.textFns = new []; end if;
+    this.textFns.@add(fx);
+    result = this;
+  end fun;
+
+  fun onBinary(fx)
+    if this.binFns = nil then this.binFns = new []; end if;
+    this.binFns.@add(fx);
+    result = this;
+  end fun;
+
+  fun onClose(fx)
+    if this.closeFns = nil then this.closeFns = new []; end if;
+    this.closeFns.@add(fx);
+    result = this;
+  end fun;
+
+  fun onPing(fx)
+    if this.pingFns = nil then this.pingFns = new []; end if;
+    this.pingFns.@add(fx);
+    result = this;
+  end fun;
+
+  fun onPong(fx)
+    if this.pongFns = nil then this.pongFns = new []; end if;
+    this.pongFns.@add(fx);
+    result = this;
+  end fun;
+
+  fun _sendFrame(op, payload)
+    if this.closed and op <> 0x88 then result = false; return; end if;
+    var n = payload.length();
+    var h = (0x80 bit or op).toChar();
+    if n <= 125 then
+      h &= n.toChar();
+    elsif n <= 65535 then
+      h &= 126.toChar() & ((n >> 8) bit and 0xff).toChar() & (n bit and 0xff).toChar();
+    else
+      h &= 127.toChar();
+      for i = 0 to 7 do
+        h &= ((n >> (56 - i * 8)) bit and 0xff).toChar();
+      end do;
+    end if;
+    this.server.Send(h & payload, this.sock);
+    result = true;
+  end fun;
+
+  fun send(s, opts)
+    if this.closed then raise 'http-server: websocket is closed'; end if;
+    var bin = false;
+    if opts <> nil and opts['binary'] = true then bin = true; end if;
+    var data = _httpString(s);
+    if bin then this._sendFrame(2, data); else this._sendFrame(1, data); end if;
+    result = this;
+  end fun;
+
+  fun sendBinary(b)
+    result = this.send(b, [binary: true]);
+  end fun;
+
+  fun ping(data)
+    if this.closed then result = false; return; end if;
+    var d = '';
+    if data <> nil then d = _httpString(data); end if;
+    result = this._sendFrame(0x89, d);
+  end fun;
+
+  fun pong(data)
+    if this.closed then result = false; return; end if;
+    var d = '';
+    if data <> nil then d = _httpString(data); end if;
+    result = this._sendFrame(0x8a, d);
+  end fun;
+
+  fun close(code, reason)
+    if this.closeSent then result = true; return; end if;
+    var c = code;
+    if c = nil then c = 1000; end if;
+    if c < 1000 or c > 4999 then c = 1000; end if;
+    var r = '';
+    if reason <> nil then r = _httpString(reason); end if;
+    this.closeCode = c;
+    this.closeSent = true;
+    this.closed = true;
+    this._sendFrame(0x88, ((c >> 8) bit and 0xff).toChar() & (c bit and 0xff).toChar() & r);
+    if this.server <> nil and this.sock <> nil then this.server.close(this.sock); end if;
+    result = true;
+  end fun;
+
+  fun _fail(code, reason)
+    this.close(code, reason);
+    result = true;
+  end fun;
+
+  fun _fireOpen()
+    if this.openFns <> nil then
+      var fs = this.openFns;
+      for f in fs do f(this); end do;
+    end if;
+    result = true;
+  end fun;
+
+  fun _fireClose()
+    if this.closeFired then result = true; return; end if;
+    this.closeFired = true;
+    this.closed = true;
+    if this.closeFns <> nil then
+      var fs = this.closeFns;
+      for f in fs do f(this.closeCode); end do;
+    end if;
+    result = true;
+  end fun;
+
+  fun _deliver(op, data)
+    if op = 1 then
+      if this.textFns <> nil then
+        var fs = this.textFns;
+        for f in fs do f(data); end do;
+      end if;
+    else
+      if this.binFns <> nil then
+        var fs = this.binFns;
+        for f in fs do f(data); end do;
+      end if;
+    end if;
+    result = true;
+  end fun;
+end class;
+
+fun _wsHeaderSet(header)
+  var hs = new [];
+  var lines = split(/\r?\n/, header);
+  for i = 1 to lines.@count() - 1 do
+    var ln = lines[i];
+    if ln <> '' then
+      var c = ln.subpos(':');
+      if c > 0 then
+        var k = _trim(ln.substr(0, c)).lower();
+        var v = _trim(ln.substr(c + 1));
+        if k <> '' then
+          if hs[k] = nil then hs[k] = v; else hs[k] &= ', ' & v; end if;
+        end if;
+      end if;
+    end if;
+  end do;
+  result = hs;
+end fun;
+
+// Route one decoded frame from the core. Control frames are handled here;
+// text/binary frames are delivered after fragment reassembly.
+fun _wsFrame(app, sock, args, body)
+  var c = app.wsConns['@' & sock];
+  if c = nil then result = true; return; end if;
+  var first = args.op or 0;
+  var op = first bit and 0x0f;
+  var fin = (first bit and 0x80) <> 0;
+  if op = 0 then
+    if c.fragOp = 0 then c._fail(1002, 'unexpected continuation'); result = true; return; end if;
+    c.fragData &= body;
+    c.fragLen += body.length();
+    if c.fragLen > c.maxPayload then c._fail(1009, 'message too big'); result = true; return; end if;
+    if fin then
+      var fo = c.fragOp;
+      var fd = c.fragData;
+      c.fragOp = 0;
+      c.fragData = '';
+      c.fragLen = 0;
+      c._deliver(fo, fd);
+    end if;
+  elsif op = 1 or op = 2 then
+    if c.fragOp <> 0 then c._fail(1002, 'expected continuation'); result = true; return; end if;
+    if body.length() > c.maxPayload then c._fail(1009, 'message too big'); result = true; return; end if;
+    if fin then
+      c._deliver(op, body);
+    else
+      c.fragOp = op;
+      c.fragData = body;
+      c.fragLen = body.length();
+    end if;
+  elsif op = 8 then
+    var code = 1005;
+    if body.length() >= 2 then code = (body.toByte(0) << 8) bit or body.toByte(1); end if;
+    c.closeCode = code;
+    c.closeSent = true;
+    c.closed = true;
+    c._sendFrame(0x88, body);
+    if c.server <> nil then c.server.close(c.sock); end if;
+  elsif op = 9 then
+    if c.pingFns <> nil then
+      var fs = c.pingFns;
+      for f in fs do f(body); end do;
+    end if;
+    c._sendFrame(0x8a, body);
+  elsif op = 10 then
+    if c.pongFns <> nil then
+      var fs = c.pongFns;
+      for f in fs do f(body); end do;
+    end if;
+  end if;
+  result = true;
+end fun;
+
+//--------------------------------------------------------------
 // built-in middleware
 //--------------------------------------------------------------
 fun _loggerMw(req, res, nx)
@@ -1414,6 +1666,8 @@ class HttpServer(addr)
   var http   = nil;
   var routes = new [];
   var mws    = new [];
+  var wsRoutes = new [];
+  var wsConns  = new [];
 
   // address string? (numbers return -1 from subpos too, like a missing colon)
   var at = addr.subpos(':');
@@ -1444,6 +1698,19 @@ class HttpServer(addr)
   fun patch(p, h)   result = this.route('PATCH', p, h, nil);   end fun;
   fun options(p, h) result = this.route('OPTIONS', p, h, nil); end fun;
 
+  // Register a WebSocket route. The handler runs after the 101 and receives
+  // the HttpWs connection; callbacks registered there drive the connection.
+  fun ws(path, opts, handler)
+    if handler = nil then
+      handler = opts;
+      opts = nil;
+    end if;
+    if handler = nil then raise 'http-server: websocket handler is required'; end if;
+    var r = new [segs: _segments(path), handler: handler, opts: opts];
+    wsRoutes.@add(r);
+    result = this;
+  end fun;
+
   fun group(prefix)
     result = HttpGroup(this, prefix, nil);
   end fun;
@@ -1470,6 +1737,9 @@ class HttpServer(addr)
   fun listen()
     if http = nil then
       http = Server.HTTP(ip, port, onGet);
+      http.onWsUpgrade = onWsUpgrade;
+      http.onWsOpen    = onWsOpen;
+      http.onWsClose   = onWsClose;
     end if;
     http.Start();
     result = http.LocalPort();
@@ -1488,11 +1758,22 @@ class HttpServer(addr)
     if http <> nil then
       http.Stop();
     end if;
+    wsConns = new [];
   end fun;
 
   // dispatch ---------------------------------------------------------
-  fun onGet(req, header, body, sock)
+  fun onGet(req, header, body, sock, args)
     var app = _HTTP_APP;
+    if args <> nil and args.webSocket then
+      try
+        _wsFrame(app, sock, args, body);
+      except
+        var wc = app.wsConns['@' & sock];
+        if wc <> nil then wc._fail(1011, 'handler error'); end if;
+      end try;
+      result = true;
+      return;
+    end if;
     var r = HttpReq();
     r.sock   = sock;
     r.raw    = req;
@@ -1584,5 +1865,87 @@ class HttpServer(addr)
         res.status(500).header('Content-Type', 'text/plain; charset=utf-8').send('Internal Server Error');
       end if;
     end try;
+  end fun;
+
+  // Core hook: accept only known WebSocket routes, before the 101 is sent.
+  fun onWsUpgrade(req, header, sock)
+    var app = _HTTP_APP;
+    var lines = split(/\r?\n/, header);
+    var method = 'GET';
+    if lines.@count() > 0 then
+      var rl = split(/\s+/, lines[0]);
+      if rl.@count() > 0 then method = rl[0].upper(); end if;
+    end if;
+    if method <> 'GET' then
+      app.http.ReplyWithCode('method not allowed', 405, sock, nil, method);
+      result = false;
+      return;
+    end if;
+    var path = req;
+    var qi = path.subpos('?');
+    if qi >= 0 then path = path.substr(0, qi); end if;
+    var segs = _segments(path);
+    var best = nil;
+    var bestSc = -1;
+    var ps = nil;
+    for rt in app.wsRoutes do
+      var m = _matchPath(segs, rt.segs);
+      if m <> nil then
+        var sc = _scorePath(rt.segs);
+        if sc > bestSc then
+          best = rt;
+          bestSc = sc;
+          ps = m;
+        end if;
+      end if;
+    end do;
+    if best = nil then
+      app.http.ReplyWithCode('not found', 404, sock, nil, 'GET');
+      result = false;
+      return;
+    end if;
+    var c = HttpWs();
+    c.server = app.http;
+    c.sock = sock;
+    c.raw = req;
+    c.path = path;
+    c.queryS = new [];
+    if qi >= 0 then c.queryS = _querySet(req.substr(qi + 1)); end if;
+    c.headS = _wsHeaderSet(header);
+    c.params = ps;
+    c.route = best;
+    if best.opts <> nil and best.opts['maxPayload'] <> nil then
+      var mp = best.opts['maxPayload'];
+      if mp.type() <> 3 or mp < 0 then
+        raise 'http-server: maxPayload must be a non-negative integer';
+      end if;
+      c.maxPayload = mp;
+    end if;
+    app.wsConns['@' & sock] = c;
+    result = true;
+  end fun;
+
+  // Core hook: the 101 is out; register user callbacks and fire open.
+  fun onWsOpen(req, header, sock)
+    var app = _HTTP_APP;
+    var c = app.wsConns['@' & sock];
+    if c = nil then result = true; return; end if;
+    try
+      if c.route <> nil then c.route.handler(c); end if;
+      c._fireOpen();
+    except
+      c._fail(1011, 'handler error');
+    end try;
+    result = true;
+  end fun;
+
+  // Core hook: the socket is gone; fire onClose exactly once.
+  fun onWsClose(sock)
+    var app = _HTTP_APP;
+    var c = app.wsConns['@' & sock];
+    if c = nil then result = true; return; end if;
+    app.wsConns['@' & sock] = nil;
+    c._fireClose();
+    result = true;
   end fun;
 end class;

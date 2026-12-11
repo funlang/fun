@@ -6,6 +6,15 @@
 
 ## [Unreleased]
 
+- `http-server` 新增 WebSocket 路由。`app.ws(path, handler)` 使用与普通路由
+  相同的 `:name` 与 `*` 匹配；处理器在核心完成 RFC 6455 握手后拿到连接，
+  可使用 `send`、`sendBinary`、`ping`、`pong`、`close`、`header`、`query`、
+  `param`，以及 `onOpen`/`onText`/`onBinary`/`onPing`/`onPong`/`onClose`
+  回调。收到 ping 自动回 pong，close 回显状态码，分片消息在交付前重组；
+  `maxPayload`（默认 1 MiB）超限以 1009 关闭。未知路径在升级前返回 404。
+  `HttpBase` 增加可选的 `onWsUpgrade`/`onWsOpen`/`onWsClose` 钩子，未设置时
+  现有 `Server.HTTP` 行为不变。
+
 - `http-server` 现在按 HTTP/1.1 规则处理 body 与响应元数据。`HEAD` 复用匹配
   的 `GET` 路由，返回相同的 `Content-Length` 但不发送 body；`204`、`304`
   和 `1xx` 不发送 body 与 `Content-Length`，`205` 发送

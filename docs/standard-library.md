@@ -254,6 +254,27 @@ fun events(req, res)
 end fun;
 ```
 
+`app.ws(path, handler)` registers a WebSocket route. The core performs the
+RFC 6455 handshake; the handler receives the connection after the 101 and
+registers callbacks:
+
+```fun
+app.ws('/ws/echo', (c) {
+  c.onOpen((x) { c.send('ready'); });
+  c.onText((m) { c.send('echo:' & m); });
+  c.onBinary((b) { c.sendBinary(b); });
+  c.onClose((code) { });
+});
+```
+
+`c.send` and `c.sendBinary` write text or binary frames; `c.ping`, `c.pong`
+and `c.close(code, reason)` send control frames. `c.path`, `c.header(k)`,
+`c.query(k)` and `c.param(k)` describe the handshake request. `onPing` and
+`onPong` observe control frames, and an incoming ping is answered
+automatically. Fragmented messages are reassembled before `onText`/`onBinary`.
+`app.ws(path, [maxPayload: n], handler)` caps each message (default 1 MiB) and
+closes with 1009 when exceeded. Unknown paths get 404 before the upgrade.
+
 Uploaded forms are available directly; `HttpMultipartWriter` builds the same
 bodies for client uploads:
 

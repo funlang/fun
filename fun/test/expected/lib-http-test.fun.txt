@@ -115,6 +115,29 @@ sse event: True
 sse id: True
 sse json: True
 sse comment: True
+WebSocket handshake response.
+ws 101: True
+ws accept: True
+ws open: True
+ws text sent: True
+ws text frame: True
+ws bin sent: True
+ws bin frame: True
+ws ping sent: True
+ws pong frame: True
+ws frag sent: True
+ws frag frame: True
+ws close sent: True
+ws close frame: True
+ws close code: True
+WebSocket handshake response.
+ws room 101: True
+ws room open frame: True
+ws room query: True
+WebSocket handshake response.
+ws max payload close: True
+WebSocket handshake response.
+ws unknown route 404: True
 addr ip:port: True
 addr :port: True
 ok
