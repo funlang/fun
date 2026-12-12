@@ -89,12 +89,42 @@ jobs:
   build:
     needs: [meta, creds]
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         variant: [debian, distroless]
     steps:
       - uses: actions/checkout@v4
+
+      # Docker Hub occasionally answers auth.docker.io with 5xx. Pre-pull the
+      # images the setup actions and Dockerfile need, so a transient registry
+      # failure is retried here instead of failing the build.
+      - name: Pre-pull build images (retry)
+        run: |
+          set -euo pipefail
+          pull() {
+            image="$1"
+            shift
+            attempt=1
+            until docker pull "$@" "$image"; do
+              if [ "$attempt" -ge 5 ]; then
+                echo "::error::failed to pull $image after $attempt attempts"
+                return 1
+              fi
+              delay=$((attempt * 10))
+              echo "::warning::pull $image failed; retrying in ${delay}s ($attempt/5)"
+              sleep "$delay"
+              attempt=$((attempt + 1))
+            done
+          }
+
+          pull tonistiigi/binfmt:latest
+          pull moby/buildkit:buildx-stable-1
+          for platform in linux/amd64 linux/arm64; do
+            pull debian:bookworm-slim --platform "$platform"
+            pull gcr.io/distroless/base-debian12:nonroot --platform "$platform"
+          done
 
       - uses: docker/setup-qemu-action@v3
 
