@@ -6,6 +6,11 @@
 
 ## [Unreleased]
 
+- `fun pack` 现在为每个 payload 条目写入真实 CRC32，不再是全零占位。自带
+  运行时在解包时逐条校验，损坏的归档会被拒绝；标准 zip 工具也能检查
+  payload，不再报警告。旧版本打出的包 CRC 为 0，按“未记录”处理，仍然
+  可以正常加载。
+
 - `http-server` 新增 WebSocket 路由。`app.ws(path, handler)` 使用与普通路由
   相同的 `:name` 与 `*` 匹配；处理器在核心完成 RFC 6455 握手后拿到连接，
   可使用 `send`、`sendBinary`、`ping`、`pong`、`close`、`header`、`query`、

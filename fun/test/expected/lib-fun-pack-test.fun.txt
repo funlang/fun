@@ -1,5 +1,7 @@
 packed: True
 single file: True
+crc recorded: True
+corrupt bundle rejected: True
 ran: True
 output: True
 packed from project dir: True

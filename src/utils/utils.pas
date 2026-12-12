@@ -606,17 +606,64 @@ begin
   result := out;
 end;
 
+// CRC32 of a byte range, used to verify each zip entry while unpacking.
+// Central-directory CRCs are authoritative; a zero CRC means the bundle was
+// built by an older fun-pack and is accepted without a check.
+var
+  _CrcReady: Boolean = False;
+  _CrcTab: array[0..255] of LongWord;
+
+procedure _CrcInit;
+var
+  i, k: Integer;
+  c: LongWord;
+begin
+  if _CrcReady then exit;
+  for i := 0 to 255 do
+  begin
+    c := LongWord(i);
+    for k := 0 to 7 do
+      if (c and 1) <> 0 then
+        c := $EDB88320 xor (c shr 1)
+      else
+        c := c shr 1;
+    _CrcTab[i] := c;
+  end;
+  _CrcReady := True;
+end;
+
+function _Crc32Buf(crc: LongWord; p: PByte; n: Integer): LongWord;
+var
+  i: Integer;
+begin
+  if (p = nil) or (n <= 0) then begin result := crc; exit; end;
+  for i := 0 to n - 1 do
+  begin
+    crc := _CrcTab[(crc xor p^) and $FF] xor (crc shr 8);
+    Inc(p);
+  end;
+  result := crc;
+end;
+
+function _Crc32Str(crc: LongWord; const s: fun.str): LongWord;
+begin
+  if s = '' then begin result := crc; exit; end;
+  result := _Crc32Buf(crc, PByte(@s[1]), Length(s));
+end;
+
 function UnpackBundle(const exe: fun.str): fun.str;
 var
   h, fo: THandle;
   size, zipStart, zipLen, i, ents, cd, p, method, nl, xl, cl, loff,
-  dataOff, csize, left, got, stopAt, cdOfs: Int64;
-  tmp, name, rel, dest: fun.str;
+  dataOff, csize, left, got, stopAt, cdOfs, crcExp: Int64;
+  tmp, name, rel, dest, raw: fun.str;
+  crc: LongWord;
   buf: array[0..65535] of Byte;
   marker, failed: fun.bool;
 begin
   result := '';
   BundleDir := '';
+  _CrcInit;
   if not FileExists(exe) then exit;
   h := FileOpen(exe, fmOpenRead or fmShareDenyNone);
   if h = THandle(-1) then exit;
@@ -654,6 +701,7 @@ begin
     begin
       if _LE(h, p, 4) <> $02014B50 then begin failed := true; break; end;
       method := _LE(h, p + 10, 2);
+      crcExp := _LE(h, p + 16, 4) and $FFFFFFFF;
       csize  := _LE(h, p + 20, 4);
       nl     := _LE(h, p + 28, 2);
       xl     := _LE(h, p + 30, 2);
@@ -667,9 +715,12 @@ begin
                                     + _LE(h, zipStart + loff + 28, 2);
       if (dataOff < zipStart) or (dataOff + csize > zipStart + zipLen) then
       begin failed := true; break; end;
+      crc := $FFFFFFFF;
       if name = '.funpack/entry' then
       begin
-        rel    := _TrimRel(_ReadStr(h, dataOff, csize));
+        raw    := _ReadStr(h, dataOff, csize);
+        crc    := _Crc32Str(crc, raw);
+        rel    := _TrimRel(raw);
         marker := rel <> '';
       end
       else
@@ -687,6 +738,7 @@ begin
           begin
             got := left; if got > SizeOf(buf) then got := SizeOf(buf);
             if FileRead(h, buf, got) <> got then begin failed := true; break; end;
+            crc := _Crc32Buf(crc, @buf[0], got);
             if FileWrite(fo, buf, got) <> got then begin failed := true; break; end;
             left := left - got;
           end;
@@ -694,7 +746,10 @@ begin
           fo := THandle(-1);
           if failed then break;
         end;
+        if dest = '' then crcExp := 0;   // not extracted: nothing to verify
       end;
+      if (crcExp <> 0) and ((crc xor $FFFFFFFF) <> LongWord(crcExp)) then
+      begin failed := true; break; end;
       p := p + 46 + nl + xl + cl;
       Inc(i);
     end;

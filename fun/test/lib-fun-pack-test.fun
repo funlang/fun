@@ -111,6 +111,20 @@ fun absPath(p)
   end if;
 end fun;
 
+fun leAt(s, off, n)
+  var v = 0;
+  var i = n - 1;
+  while i >= 0 do
+    v = (v << 8) bit or s.toByte(off + i);
+    i -= 1;
+  end do;
+  result = v;
+end fun;
+
+fun flipByte(s, off)
+  result = s.substr(0, off) & (s.toByte(off) bit xor 0xFF).toChar() & s.substr(off + 1);
+end fun;
+
 // project root = a fresh directory under the host temp dir; save() creates the
 // missing parent directories on every host
 var base = HostTempPath('fun-pack-test-' & _pid & sep);
@@ -150,6 +164,35 @@ var rc = runIn(HostCurrPath(), funcmd & ' pack ' & q(app & 'app.fun') &
 ?. 'single file: ' & (out.size() > 0);
 fail('pack', rc, base & 'pack1.log', base);
 if rc = 0 and not (out.size() > 0) then ?. 'failed pack: no output file'; end if;
+
+// 1b. the payload records a real CRC32, and a damaged payload is rejected
+//     before the script runs. The first local header starts at zipStart; its
+//     file data begins after the name and extra fields.
+var bundle = loadIf(out);
+var blen = bundle.length();
+var payloadLen = leAt(bundle, blen - 8, 4);
+var zipStart = blen - 16 - payloadLen;
+var nameLen = leAt(bundle, zipStart + 26, 2);
+var extraLen = leAt(bundle, zipStart + 28, 2);
+var dataOff = zipStart + 30 + nameLen + extraLen;
+var crcRecorded = leAt(bundle, zipStart + 14, 4) <> 0;
+?. 'crc recorded: ' & crcRecorded;
+if not crcRecorded then ?. 'failed crc: first entry has a zero CRC'; end if;
+
+var bad = base & 'packed-bad';
+if _isWin then bad &= '.exe'; end if;
+bad.save(flipByte(bundle, dataOff + 1), cp: 0xffff);
+if not _isWin then
+  try LibC().getapi('chmod', 'si:i')(bad, 0x1ED); except end try;
+end if;
+var badResult = base & 'bad-result.txt';
+var rcBad = runIn('', q(bad) & ' ' & q(badResult), base & 'run-bad.log');
+var badRejected = rcBad <> 0 and not yn(badResult);
+?. 'corrupt bundle rejected: ' & badRejected;
+if not badRejected then
+  ?. 'failed crc: rc=' & rcBad & ' result=' & yn(badResult);
+  ?. 'failed crc log: ' & logTail(base & 'run-bad.log');
+end if;
 
 // 2. run the produced executable; 2.arg() of the script is the first real
 //    argument, exactly as when the script is run by funcmd directly

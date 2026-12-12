@@ -140,3 +140,8 @@ fun pack src/main.fun -a assets -o app  # include an extra file or directory
 The packed program is self-contained: it does not need `~/.fun`, the source
 tree, or the dependency directories. Use it to hand a tool to a machine that
 has no package cache. The default output name comes from the manifest.
+
+Each payload entry records a CRC32. The bundled runtime verifies it before
+running the entry script, so a truncated or modified executable fails instead
+of starting with damaged code, and standard zip tools can check the payload.
+Bundles built by older versions carry a zero CRC and stay readable.

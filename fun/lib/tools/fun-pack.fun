@@ -42,10 +42,12 @@
 // Files that already carry a bundle trailer are skipped, so re-packing in the
 // same directory does not swallow earlier builds.
 //
-// v0 limits: STORE (uncompressed) entries only; CRC fields are 0 (the bundled
-// runtime does not check them, external unzip tools warn); `use` names must be
-// plain string literals (computed/conditional uses are not scanned); '.git',
-// '.DS_Store' and 'Thumbs.db' are not packed.
+// Each entry records its CRC32, so standard unzip tools can verify the
+// payload and the bundled runtime rejects a damaged archive. v0 still writes
+// STORE (uncompressed) entries only; bundles made before this change carry a
+// zero CRC and remain readable (a zero CRC is treated as "not recorded").
+// `use` names must be plain string literals (computed/conditional uses are
+// not scanned); '.git', '.DS_Store' and 'Thumbs.db' are not packed.
 //
 // The package-model import is resolved against this file's location, so the
 // tool still runs from any working directory.
@@ -368,8 +370,39 @@ while fi < files.@count() do
   fi += 1;
 end do;
 
-// --- zip (STORE entries, little-endian fields) ----------------------------
+// --- zip (STORE entries with CRC32, little-endian fields) ------------------
+var _crcTab = new [];
+var _crcAt = 0;
+while _crcAt < 256 do
+  var c = _crcAt;
+  var k = 0;
+  while k < 8 do
+    if (c bit and 1) <> 0 then
+      c = 0xEDB88320 bit xor (c >> 1);
+    else
+      c = c >> 1;
+    end if;
+    c = c bit and 0xFFFFFFFF;
+    k += 1;
+  end do;
+  _crcTab.@add(c);
+  _crcAt += 1;
+end do;
+
+fun crc32(s)
+  var c = 0xFFFFFFFF;
+  var i = 0;
+  var n = s.length();
+  while i < n do
+    c = (c >> 8) bit xor _crcTab[(c bit xor s.toByte(i)) bit and 255];
+    c = c bit and 0xFFFFFFFF;
+    i += 1;
+  end do;
+  result = (c bit xor 0xFFFFFFFF) bit and 0xFFFFFFFF;
+end fun;
+
 fun le32(v)
+  v = v bit and 0xFFFFFFFF;
   result = (v bit and 255).toChar() &
            ((v >> 8) bit and 255).toChar() &
            ((v >> 16) bit and 255).toChar() &
@@ -390,12 +423,13 @@ var zipN = 0;
 fun zipAdd(zipPath, data)
   var nl = zipPath.length();
   var sz = data.length();
+  var crc = crc32(data);
   var off = z.length();
   zipN += 1;
   z &= le32(0x04034B50) & le16(20) & le16(0) & le16(0) & le16(0) & le16(0) &
-       le32(0) & le32(sz) & le32(sz) & le16(nl) & le16(0) & zipPath & data;
+       le32(crc) & le32(sz) & le32(sz) & le16(nl) & le16(0) & zipPath & data;
   centrals &= le32(0x02014B50) & le16(20) & le16(20) & le16(0) & le16(0) &
-              le16(0) & le16(0) & le32(0) & le32(sz) & le32(sz) &
+              le16(0) & le16(0) & le32(crc) & le32(sz) & le32(sz) &
               le16(nl) & le16(0) & le16(0) & le16(0) & le16(0) &
               le32(0) & le32(off) & zipPath;
 end fun;
