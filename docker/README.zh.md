@@ -96,7 +96,7 @@ docker build -f docker/app.Dockerfile -t myapp .
 
 `.github/workflows/docker.yml` 会在稳定版发布、nightly 发布和每日定时任务
 时构建 `linux/amd64` 与 `linux/arm64`。只有设置了
-`DOCKERHUB_USERNAME` 和 `DOCKERHUB_TOKEN` 才会推送。
+`DOCKER_USERNAME` 和 `DOCKERHUB_TOKEN` 才会推送。
 
 手动构建但不推送：
 

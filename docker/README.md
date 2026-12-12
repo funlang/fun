@@ -100,7 +100,7 @@ normal `funlang/fun` image instead of distroless.
 
 The workflow `.github/workflows/docker.yml` builds `linux/amd64` and
 `linux/arm64` on stable releases, nightly releases, and a daily schedule. It
-pushes only when `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` are set.
+pushes only when `DOCKER_USERNAME` and `DOCKERHUB_TOKEN` are set.
 
 Manual build without pushing:
 
