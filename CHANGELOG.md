@@ -6,6 +6,12 @@ This project records notable changes in the style of [Keep a Changelog](https://
 
 ## [Unreleased]
 
+- `fun pack` now records a real CRC32 for every payload entry instead of the
+  zero placeholder. The bundled runtime verifies each entry while unpacking
+  and refuses a damaged archive, and standard zip tools can validate the
+  payload without warnings. Bundles made by older versions still load because
+  a zero CRC is treated as "not recorded".
+
 - `http-server` gains WebSocket routes. `app.ws(path, handler)` registers a
   route with the same `:name` and `*` matching as ordinary routes; the handler
   runs after the core's RFC 6455 handshake and receives a connection with
