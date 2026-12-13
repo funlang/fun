@@ -1,0 +1,63 @@
+// Deterministic tests for the datetime helpers in lib-time.fun.
+// Only UTC and fixed offsets are asserted; the host's local offset is checked
+// as a range so the snapshot stays stable across time zones.
+use 'fun/lib/lib-time.fun';
+
+fun ok(name, v)
+  ?. name & ': ' & v;
+end fun;
+
+ok('epoch', datetime.parse('1970-01-01T00:00:00Z') = 0);
+ok('offset east', datetime.parse('2026-12-13T10:00:00+08:00') = 1797127200000);
+ok('offset west', datetime.parse('2026-12-13T10:00:00-05:30') = 1797175800000);
+ok('offset compact', datetime.parse('2026-12-13T10:00:00+0800') = 1797127200000);
+ok('utc default', datetime.parse('2026-12-13 10:00:00') = 1797156000000);
+ok('minutes only', datetime.parse('2026-12-13T10:00') = 1797156000000);
+ok('date only', datetime.parse('2026-12-13') = 1797120000000);
+ok('leap day', datetime.parse('2024-02-29T00:00:00Z') = 1709164800000);
+ok('fraction', datetime.parse('1970-01-01T00:00:01.234567Z') = 1234);
+ok('fraction short', datetime.parse('2026-12-13T10:00:00.5Z') = 1797156000500);
+
+ok('format utc', datetime.format(0, 'yyyy-MM-dd hh:nn:ss') = '1970-01-01 00:00:00');
+ok('format east', datetime.format(0, 'yyyy-MM-dd hh:nn:ss', [zone: '+08:00']) = '1970-01-01 08:00:00');
+ok('format west', datetime.format(0, 'yy-mm-dd hh:nn:ss.zzz ooo', [zone: '-05:30']) = '69-12-31 18:30:00.000 -05:30');
+ok('iso utc', datetime.iso(0) = '1970-01-01T00:00:00.000Z');
+ok('iso east', datetime.iso(0, [zone: '+08:00']) = '1970-01-01T08:00:00.000+08:00');
+ok('iso west', datetime.iso(0, [zone: '-05:30']) = '1969-12-31T18:30:00.000-05:30');
+
+ok('add day', datetime.add(0, [days: 1]) = 86400000);
+ok('add week', datetime.add(0, [weeks: 1]) = 604800000);
+ok('add hour back', datetime.add(0, [hours: 0 - 1]) = 0 - 3600000);
+ok('add month clamp', datetime.iso(datetime.add(datetime.parse('2026-01-31T00:00:00Z'), [months: 1])) = '2026-02-28T00:00:00.000Z');
+ok('add year clamp', datetime.iso(datetime.add(datetime.parse('2024-02-29T00:00:00Z'), [years: 1])) = '2025-02-28T00:00:00.000Z');
+
+ok('diff hours', datetime.diff(86400000, 0, 'hours') = 24);
+ok('diff negative', datetime.diff(0, 86400000, 'days') = 0 - 1);
+ok('unix floor', datetime.unix(1999) = 1);
+ok('from unix', datetime.fromUnix(1, 999) = 1999);
+
+ok('zone east', datetime.zoneOffset('+08:00', 0) = 480);
+ok('zone west', datetime.zoneOffset('-05:30', 0) = 0 - 330);
+ok('zone utc', datetime.zoneOffset('UTC', 0) = 0);
+
+var localOff = datetime.zoneOffset('local', 0);
+ok('local range', localOff >= 0 - 840 and localOff <= 840);
+ok('now positive', datetime.now() > 0);
+
+var localParsed = datetime.parse('2026-12-13 10:00:00', [local: true]);
+var utcParsed = datetime.parse('2026-12-13 10:00:00');
+ok('local parse', (utcParsed - localParsed) mod 60000 = 0 and
+                  (utcParsed - localParsed) >= 0 - 14 * 3600000 and
+                  (utcParsed - localParsed) <= 14 * 3600000);
+
+var badDay = false;
+try datetime.parse('2026-02-29'); except badDay = true; end try;
+ok('invalid day', badDay);
+
+var badText = false;
+try datetime.parse('not-a-date'); except badText = true; end try;
+ok('invalid text', badText);
+
+var badZone = false;
+try datetime.format(0, 'yyyy', [zone: 'Asia/Shanghai']); except badZone = true; end try;
+ok('named zone rejected', badZone);

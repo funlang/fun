@@ -6,6 +6,14 @@ This project records notable changes in the style of [Keep a Changelog](https://
 
 ## [Unreleased]
 
+- `lib-time` gains a `datetime` object with UTC and offset-aware values.
+  `datetime.parse` accepts ISO 8601 / RFC 3339 dates, fractional seconds and
+  `Z` / `+08:00` / `-0530` offsets; `datetime.format` supports the usual
+  Delphi tokens plus `zzz` (milliseconds) and `ooo` (offset); `iso`, `add`,
+  `diff`, `unix`, `fromUnix` and `zoneOffset` cover the common arithmetic and
+  conversion paths. Fixed offsets and the host's current local offset are
+  supported. Named IANA zones are rejected until the zone database lands.
+
 - `fun pack` now records a real CRC32 for every payload entry instead of the
   zero placeholder. The bundled runtime verifies each entry while unpacking
   and refuses a damaged archive, and standard zip tools can validate the
