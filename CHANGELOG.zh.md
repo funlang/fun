@@ -6,6 +6,13 @@
 
 ## [Unreleased]
 
+- `lib-time` 新增带 UTC 和偏移的 `datetime` 对象。`datetime.parse` 接受
+  ISO 8601 / RFC 3339 日期时间、小数秒和 `Z` / `+08:00` / `-0530` 偏移；
+  `datetime.format` 支持常用的 Delphi 记号，另加 `zzz`（毫秒）和 `ooo`
+  （偏移）；`iso`、`add`、`diff`、`unix`、`fromUnix` 和 `zoneOffset`
+  覆盖常用换算和运算。目前支持固定偏移和宿主当前本地偏移，命名 IANA
+  时区会在时区数据库落地前直接拒绝。
+
 - `fun pack` 现在为每个 payload 条目写入真实 CRC32，不再是全零占位。自带
   运行时在解包时逐条校验，损坏的归档会被拒绝；标准 zip 工具也能检查
   payload，不再报警告。旧版本打出的包 CRC 为 0，按“未记录”处理，仍然

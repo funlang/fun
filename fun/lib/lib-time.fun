@@ -1,13 +1,28 @@
 // Copyright (c) 2010-2026 Zhang Weidong <zwd@funlang.org>
 // SPDX-License-Identifier: MIT
 
+use 'lib-host.fun';
+
 ########################################
 # lib-time
 ########################################
 #   built-in (2)
-########################################
 #     a.time  () # 0.time(), a.time()
-#     a.format() # yyyy-mm-dd hh:nn:ss:zzz
+#     a.format([pattern]) # FormatDateTime; the default pattern is host-dependent
+########################################
+#   datetime object
+#     datetime.now()                       # Unix milliseconds, UTC
+#     datetime.parse(s, [local: true])     # ISO 8601 / RFC 3339 -> Unix ms
+#     datetime.format(ms, pattern, [zone: '+08:00' | 'local' | 'utc'])
+#     datetime.iso(ms, [zone: ...])        # RFC 3339 string
+#     datetime.add(ms, [days: 1, hours: 2, months: 1, ...])
+#     datetime.diff(a, b, 'days' | 'hours' | 'minutes' | 'seconds' | 'ms')
+#     datetime.unix(ms) / datetime.fromUnix(sec, ms)
+#     datetime.zoneOffset('+08:00' | 'local', ms)  # minutes east of UTC
+#
+# The canonical value is Unix milliseconds in UTC. Fixed offsets and the
+# host's current local offset are supported; named IANA zones (Asia/Shanghai)
+# are reserved for a later step.
 ########################################
 
 var date() = 1.time(); # return date & time
@@ -67,3 +82,367 @@ fun diffDate(y, m, d, default, diff, now)
   except
   end try;
 end fun;
+
+//==============================================================
+// datetime: UTC and offset-aware helpers
+//==============================================================
+var _dtDayMs = 86400000;
+
+fun _dtTrim(s)
+  var b = 0;
+  var e = s.length();
+  var go = true;
+  while b < e and go do
+    var c = s.substr(b, 1);
+    if c = ' ' or c = 9.toChar() or c = 10.toChar() or c = 13.toChar() then
+      b += 1;
+    else
+      go = false;
+    end if;
+  end do;
+  go = true;
+  while e > b and go do
+    var c = s.substr(e - 1, 1);
+    if c = ' ' or c = 9.toChar() or c = 10.toChar() or c = 13.toChar() then
+      e -= 1;
+    else
+      go = false;
+    end if;
+  end do;
+  result = s.substr(b, e - b);
+end fun;
+
+fun _dtPad(n, w)
+  var s = '' & n;
+  while s.length() < w do s = '0' & s; end do;
+  result = s;
+end fun;
+
+fun _dtFloorDiv(a, b)
+  var q = a div b;
+  if (a mod b <> 0) and ((a < 0) <> (b < 0)) then q -= 1; end if;
+  result = q;
+end fun;
+
+// Howard Hinnant's civil-date algorithms. Input years are 1970..9999, so
+// the values stay well inside Int64 and floor division is only needed for
+// dates before the Unix epoch.
+fun _dtDaysFromCivil(y, m, d)
+  var yy = y;
+  if m <= 2 then yy -= 1; end if;
+  var era = _dtFloorDiv(yy, 400);
+  var yoe = yy - era * 400;
+  var mp = m;
+  if mp > 2 then mp -= 3; else mp += 9; end if;
+  var doy = (153 * mp + 2) div 5 + d - 1;
+  var doe = yoe * 365 + yoe div 4 - yoe div 100 + doy;
+  result = era * 146097 + doe - 719468;
+end fun;
+
+fun _dtCivilFromDays(z)
+  var zz = z + 719468;
+  var era = _dtFloorDiv(zz, 146097);
+  var doe = zz - era * 146097;
+  var yoe = (doe - doe div 1460 + doe div 36524 - doe div 146096) div 365;
+  var y = yoe + era * 400;
+  var doy = doe - (365 * yoe + yoe div 4 - yoe div 100);
+  var mp = (5 * doy + 2) div 153;
+  var d = doy - (153 * mp + 2) div 5 + 1;
+  var m = mp;
+  if mp < 10 then m = mp + 3; else m = mp - 9; end if;
+  if m <= 2 then y += 1; end if;
+  result = [y: y, m: m, d: d];
+end fun;
+
+fun _dtDaysInMonth(y, m)
+  var dim = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  var d = dim[m - 1];
+  if m = 2 and ((y mod 4 = 0 and y mod 100 <> 0) or y mod 400 = 0) then d = 29; end if;
+  result = d;
+end fun;
+
+fun _dtValidDate(y, m, d)
+  if y < 1970 or y > 9999 or m < 1 or m > 12 or d < 1 then result = false; return; end if;
+  result = d <= _dtDaysInMonth(y, m);
+end fun;
+
+fun _dtParseOffset(s)
+  var t = _dtTrim(s);
+  if t = '' then result = 0; return; end if;
+  var sign = t.substr(0, 1);
+  if sign = 'Z' or sign = 'z' then result = 0; return; end if;
+  if sign <> '+' and sign <> '-' then
+    raise 'datetime: invalid zone offset "' & s & '"';
+  end if;
+  var body = t.substr(1);
+  var hh = 0;
+  var mm = 0;
+  var cp = body.subpos(':');
+  if cp >= 0 then
+    hh = body.substr(0, cp).toNum();
+    mm = body.substr(cp + 1).toNum();
+  elsif body.length() >= 4 then
+    hh = body.substr(0, 2).toNum();
+    mm = body.substr(2, 2).toNum();
+  else
+    hh = body.toNum();
+  end if;
+  if hh > 23 or mm > 59 then
+    raise 'datetime: invalid zone offset "' & s & '"';
+  end if;
+  var off = hh * 60 + mm;
+  if sign = '-' then off = 0 - off; end if;
+  result = off;
+end fun;
+
+fun _dtOffsetText(minutes)
+  var a = minutes;
+  var sign = '+';
+  if a < 0 then sign = '-'; a = 0 - a; end if;
+  result = sign & _dtPad(a div 60, 2) & ':' & _dtPad(a mod 60, 2);
+end fun;
+
+// The host's current local offset. The OS owns DST, so this is correct for
+// "now"; formatting an arbitrary timestamp with zone:'local' reuses the
+// current offset until the named-zone backend lands.
+fun _dtLocalOffsetMs()
+  var epoch = '1970-01-01 00:00:00'.toTime();
+  var localMs = (1.time() - epoch) * _dtDayMs;
+  var utcMs = HostUnixMs();
+  result = _dtFloorDiv(localMs - utcMs + 30000, 60000) * 60000;
+end fun;
+
+fun _dtZoneOffset(zone, ms)
+  var z = _dtTrim('' & (zone or 'utc')).lower();
+  if z = '' or z = 'utc' or z = 'z' or z = 'gmt' then result = 0; return; end if;
+  if z = 'local' then result = _dtLocalOffsetMs() div 60000; return; end if;
+  if z.substr(0, 1) = '+' or z.substr(0, 1) = '-' then
+    result = _dtParseOffset(z);
+    return;
+  end if;
+  raise 'datetime: unknown zone "' & zone &
+        '" (use utc, local, or a fixed offset like +08:00)';
+end fun;
+
+fun _dtParse(s, opts)
+  opts = opts or [];
+  var t = _dtTrim('' & s);
+  if t = '' then raise 'datetime.parse: empty input'; end if;
+  var offMin = nil;
+
+  var last = t.substr(t.length() - 1, 1);
+  if last = 'Z' or last = 'z' then
+    offMin = 0;
+    t = t.substr(0, t.length() - 1);
+  else
+    var i = t.length() - 1;
+    var at = -1;
+    var go = true;
+    while i >= 10 and go do
+      var c = t.substr(i, 1);
+      if c = '+' or c = '-' then
+        at = i;
+        go = false;
+      else
+        i -= 1;
+      end if;
+    end do;
+    if at >= 0 then
+      offMin = _dtParseOffset(t.substr(at));
+      t = t.substr(0, at);
+    end if;
+  end if;
+
+  t = t.replace('T', ' ').replace('t', ' ');
+  var sp = t.subpos(' ');
+  var ds = t;
+  var ts = '';
+  if sp >= 0 then
+    ds = t.substr(0, sp);
+    ts = _dtTrim(t.substr(sp + 1));
+  end if;
+
+  var p1 = ds.subpos('-');
+  if p1 < 0 then raise 'datetime.parse: expected YYYY-MM-DD in "' & s & '"'; end if;
+  var y = ds.substr(0, p1).toNum();
+  var rest = ds.substr(p1 + 1);
+  var p2 = rest.subpos('-');
+  if p2 < 0 then raise 'datetime.parse: expected YYYY-MM-DD in "' & s & '"'; end if;
+  var m = rest.substr(0, p2).toNum();
+  var d = rest.substr(p2 + 1).toNum();
+
+  var hh = 0;
+  var nn = 0;
+  var ss = 0;
+  var ff = 0;
+  if ts <> '' then
+    var dot = ts.subpos('.');
+    if dot >= 0 then
+      var f = ts.substr(dot + 1);
+      ts = ts.substr(0, dot);
+      if f.length() > 3 then f = f.substr(0, 3); end if;
+      while f.length() < 3 do f &= '0'; end do;
+      ff = f.toNum();
+    end if;
+    var q1 = ts.subpos(':');
+    if q1 < 0 then
+      hh = ts.toNum();
+    else
+      hh = ts.substr(0, q1).toNum();
+      var tr = ts.substr(q1 + 1);
+      var q2 = tr.subpos(':');
+      if q2 < 0 then
+        nn = tr.toNum();
+      else
+        nn = tr.substr(0, q2).toNum();
+        ss = tr.substr(q2 + 1).toNum();
+      end if;
+    end if;
+  end if;
+
+  if not _dtValidDate(y, m, d) or hh > 23 or nn > 59 or ss > 59 then
+    raise 'datetime.parse: invalid date/time "' & s & '"';
+  end if;
+
+  if offMin = nil then
+    if opts.local = true then offMin = _dtLocalOffsetMs() div 60000; else offMin = 0; end if;
+  end if;
+
+  var days = _dtDaysFromCivil(y, m, d);
+  var sec = days * 86400 + hh * 3600 + nn * 60 + ss - offMin * 60;
+  result = sec * 1000 + ff;
+end fun;
+
+fun _dtFormat(ms, pattern, opts)
+  opts = opts or [];
+  var z = opts.zone or 'utc';
+  var offMin = _dtZoneOffset(z, ms);
+  var t = ms + offMin * 60000;
+  var days = _dtFloorDiv(t, _dtDayMs);
+  var rem = t - days * _dtDayMs;
+  var c = _dtCivilFromDays(days);
+  var hh = rem div 3600000;
+  rem = rem - hh * 3600000;
+  var nn = rem div 60000;
+  rem = rem - nn * 60000;
+  var ss = rem div 1000;
+  var ff = rem - ss * 1000;
+
+  var p = pattern or 'yyyy-MM-dd hh:nn:ss';
+  var out = '';
+  var i = 0;
+  while i < p.length() do
+    var rest = p.substr(i);
+    if rest.substr(0, 4) = 'yyyy' then
+      out &= _dtPad(c.y, 4); i += 4;
+    elsif rest.substr(0, 2) = 'yy' then
+      out &= _dtPad(c.y mod 100, 2); i += 2;
+    elsif rest.substr(0, 2) = 'mm' then
+      out &= _dtPad(c.m, 2); i += 2;
+    elsif rest.substr(0, 2) = 'dd' then
+      out &= _dtPad(c.d, 2); i += 2;
+    elsif rest.substr(0, 2) = 'hh' then
+      out &= _dtPad(hh, 2); i += 2;
+    elsif rest.substr(0, 2) = 'nn' then
+      out &= _dtPad(nn, 2); i += 2;
+    elsif rest.substr(0, 2) = 'ss' then
+      out &= _dtPad(ss, 2); i += 2;
+    elsif rest.substr(0, 3) = 'zzz' then
+      out &= _dtPad(ff, 3); i += 3;
+    elsif rest.substr(0, 3) = 'ooo' then
+      out &= _dtOffsetText(offMin); i += 3;
+    else
+      out &= p.substr(i, 1); i += 1;
+    end if;
+  end do;
+  result = out;
+end fun;
+
+fun _dtIso(ms, opts)
+  opts = opts or [];
+  var z = opts.zone or 'utc';
+  var offMin = _dtZoneOffset(z, ms);
+  var body = _dtFormat(ms, 'yyyy-MM-ddThh:nn:ss.zzz', [zone: z]);
+  if offMin = 0 then result = body & 'Z'; else result = body & _dtOffsetText(offMin); end if;
+end fun;
+
+fun _dtAdd(ms, opts)
+  opts = opts or [];
+  var z = opts.zone or 'utc';
+  var offMin = _dtZoneOffset(z, ms);
+  var t = ms + offMin * 60000;
+  var days = _dtFloorDiv(t, _dtDayMs);
+  var rem = t - days * _dtDayMs;
+  var c = _dtCivilFromDays(days);
+  var y = c.y;
+  var m = c.m;
+  var d = c.d;
+  var years = opts.years or 0;
+  var months = opts.months or 0;
+  if years <> 0 or months <> 0 then
+    y += years;
+    m += months;
+    while m > 12 do m -= 12; y += 1; end do;
+    while m < 1 do m += 12; y -= 1; end do;
+    var maxd = _dtDaysInMonth(y, m);
+    if d > maxd then d = maxd; end if;
+  end if;
+  var base = _dtDaysFromCivil(y, m, d) * _dtDayMs + rem;
+  base += (opts.weeks or 0) * 7 * _dtDayMs;
+  base += (opts.days or 0) * _dtDayMs;
+  base += (opts.hours or 0) * 3600000;
+  base += (opts.minutes or 0) * 60000;
+  base += (opts.seconds or 0) * 1000;
+  result = base - offMin * 60000;
+end fun;
+
+fun _dtDiff(a, b, unit)
+  var d = a - b;
+  var u = ('' & (unit or 'ms')).lower();
+  if u = 'ms' then result = d;
+  elsif u = 'seconds' or u = 's' then result = d div 1000;
+  elsif u = 'minutes' or u = 'm' then result = d div 60000;
+  elsif u = 'hours' or u = 'h' then result = d div 3600000;
+  elsif u = 'days' or u = 'd' then result = d div _dtDayMs;
+  else raise 'datetime.diff: unknown unit "' & unit & '"'; end if;
+end fun;
+
+class _DateTimeApi()
+  fun now()
+    result = HostUnixMs();
+  end fun;
+
+  fun parse(s, opts)
+    result = _dtParse(s, opts);
+  end fun;
+
+  fun format(ms, pattern, opts)
+    result = _dtFormat(ms, pattern, opts);
+  end fun;
+
+  fun iso(ms, opts)
+    result = _dtIso(ms, opts);
+  end fun;
+
+  fun add(ms, opts)
+    result = _dtAdd(ms, opts);
+  end fun;
+
+  fun diff(a, b, unit)
+    result = _dtDiff(a, b, unit);
+  end fun;
+
+  fun unix(ms)
+    result = _dtFloorDiv(ms, 1000);
+  end fun;
+
+  fun fromUnix(sec, ms)
+    result = sec * 1000 + (ms or 0);
+  end fun;
+
+  fun zoneOffset(zone, ms)
+    result = _dtZoneOffset(zone, ms);
+  end fun;
+end class;
+
+var datetime = _DateTimeApi();

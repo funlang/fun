@@ -15,6 +15,7 @@ Windows、raw socket 或仅 macOS 的后端。
 - [日志](#日志)
 - [运行时诊断](#运行时诊断)
 - [UUID](#uuid)
+- [日期与时间](#日期与时间)
 - [Cron 调度](#cron-调度)
 - [HTTP 辅助](#http-辅助)
 - [MCP](#mcp)
@@ -135,6 +136,39 @@ UUID7(1700000000123);        // version 7，用指定的毫秒打时间戳
   生成的顺序任意：没有毫秒级计数器、不会等到下一毫秒、也没有跨线程/跨进程
   协调的全局状态。需要毫秒内严格有序的调用方，请把自己的序号通过 `unixMs`
   传进来。
+
+## 日期与时间
+
+`lib-time` 保留原有的内建用法（`0.time()` 取当天时间，`1.time()` 取日期和
+时间，`.format()` 用 Delphi 记号，`.toTime()` 解析 `YYYY-MM-DD[ HH:MM:SS]`），
+并新增带偏移的 `datetime` 对象。它的标准值是 UTC 的 Unix 毫秒，避免本地
+`TDateTime` 的歧义。
+
+```fun
+use 'lib-time.fun';
+
+var t = datetime.parse('2026-12-13T10:00:00+08:00');  // 1797127200000
+datetime.iso(t);                                       // 2026-12-13T02:00:00.000Z
+datetime.format(t, 'yyyy-MM-dd hh:nn:ss', [zone: '+08:00']);
+                                                       // 2026-12-13 10:00:00
+datetime.add(t, [days: 1, hours: 2]);
+datetime.diff(t, 0, 'days');
+```
+
+- `datetime.parse(s, [local: true])` 接受 ISO 8601 / RFC 3339 日期时间、
+  可选小数秒，以及 `Z`、`+08:00`、`-0530` 偏移。没有偏移时按 UTC 解释，
+  传 `local: true` 则按本地时间解释。
+- `datetime.format(ms, pattern, [zone: ...])` 支持 `yyyy`、`yy`、`mm`、
+  `dd`、`hh`、`nn`、`ss`、`zzz`（毫秒）和 `ooo`（如 `+08:00` 的偏移）。
+  时区可以是 `utc`、`local` 或固定偏移。
+- `datetime.iso(ms, [zone: ...])` 始终输出 RFC 3339，UTC 用 `Z`。
+- `datetime.add` 接受 `years`、`months`、`weeks`、`days`、`hours`、
+  `minutes`、`seconds`；加月和加年会夹到目标月的最后一天。`datetime.diff`
+  接受 `ms`、`seconds`、`minutes`、`hours`、`days`。
+- `datetime.now()` 返回宿主墙钟的 Unix 毫秒。
+- 目前不接受 `Asia/Shanghai` 这类 IANA 命名时区。`local` 使用宿主当前
+  偏移（含 DST），所以用 `zone: 'local'` 格式化另一个 DST 周期的时刻，
+  在命名时区后端落地前可能差一小时。
 
 ## Cron 调度
 

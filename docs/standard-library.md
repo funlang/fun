@@ -18,6 +18,7 @@ to get wrong. For syntax and language semantics, see the
 - [Logging](#logging)
 - [Runtime diagnostics](#runtime-diagnostics)
 - [UUIDs](#uuids)
+- [Date and time](#date-and-time)
 - [Cron scheduling](#cron-scheduling)
 - [HTTP helpers](#http-helpers)
 - [MCP](#mcp)
@@ -148,6 +149,42 @@ UUID7(1700000000123);        // version 7, stamped with a specific millisecond
   counter, no waiting for the next millisecond and no global state to
   coordinate across threads or processes. Callers that need strict ordering
   inside a millisecond should carry their own sequence in `unixMs`.
+
+## Date and time
+
+`lib-time` keeps the historical built-ins (`0.time()` for the time of day,
+`1.time()` for date and time, `.format()` with Delphi tokens, and `.toTime()`
+for `YYYY-MM-DD[ HH:MM:SS]`) and adds an offset-aware `datetime` object. Its
+canonical value is Unix milliseconds in UTC, which avoids the ambiguity of a
+local `TDateTime`.
+
+```fun
+use 'lib-time.fun';
+
+var t = datetime.parse('2026-12-13T10:00:00+08:00');  // 1797127200000
+datetime.iso(t);                                       // 2026-12-13T02:00:00.000Z
+datetime.format(t, 'yyyy-MM-dd hh:nn:ss', [zone: '+08:00']);
+                                                       // 2026-12-13 10:00:00
+datetime.add(t, [days: 1, hours: 2]);
+datetime.diff(t, 0, 'days');
+```
+
+- `datetime.parse(s, [local: true])` accepts ISO 8601 / RFC 3339 dates and
+  times, optional fractional seconds, and `Z`, `+08:00`, `-0530` offsets. An
+  input without an offset is UTC unless `local: true` is passed.
+- `datetime.format(ms, pattern, [zone: ...])` supports `yyyy`, `yy`, `mm`,
+  `dd`, `hh`, `nn`, `ss`, `zzz` (milliseconds) and `ooo` (offset like
+  `+08:00`). Zones are `utc`, `local`, or a fixed offset.
+- `datetime.iso(ms, [zone: ...])` always emits RFC 3339, using `Z` for UTC.
+- `datetime.add` accepts `years`, `months`, `weeks`, `days`, `hours`,
+  `minutes` and `seconds`; month and year additions clamp to the last day of
+  the target month. `datetime.diff` accepts `ms`, `seconds`, `minutes`,
+  `hours` and `days`.
+- `datetime.now()` returns Unix milliseconds from the host wall clock.
+- Named IANA zones such as `Asia/Shanghai` are rejected for now. `local` uses
+  the host's current offset, including DST, so formatting a timestamp from a
+  different DST period with `zone: 'local'` can be off by one hour until the
+  named-zone backend lands.
 
 ## Cron scheduling
 
