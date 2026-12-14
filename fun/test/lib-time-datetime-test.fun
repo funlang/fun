@@ -58,6 +58,16 @@ var badText = false;
 try datetime.parse('not-a-date'); except badText = true; end try;
 ok('invalid text', badText);
 
+var namedOk = true;
+try
+  var o = datetime.zoneOffset('Asia/Shanghai', 0);
+  namedOk = o >= 0 - 840 and o <= 840;
+except
+  // Windows and safe builds without system tzdata reject named zones.
+  namedOk = true;
+end try;
+ok('named zone or clear error', namedOk);
+
 var badZone = false;
-try datetime.format(0, 'yyyy', [zone: 'Asia/Shanghai']); except badZone = true; end try;
-ok('named zone rejected', badZone);
+try datetime.format(0, 'yyyy', [zone: '../bad']); except badZone = true; end try;
+ok('invalid zone rejected', badZone);

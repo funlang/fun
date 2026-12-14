@@ -174,17 +174,26 @@ datetime.diff(t, 0, 'days');
   input without an offset is UTC unless `local: true` is passed.
 - `datetime.format(ms, pattern, [zone: ...])` supports `yyyy`, `yy`, `mm`,
   `dd`, `hh`, `nn`, `ss`, `zzz` (milliseconds) and `ooo` (offset like
-  `+08:00`). Zones are `utc`, `local`, or a fixed offset.
+  `+08:00`). Zones are `utc`, `local`, a fixed offset, or an IANA name such as
+  `Asia/Shanghai`.
 - `datetime.iso(ms, [zone: ...])` always emits RFC 3339, using `Z` for UTC.
 - `datetime.add` accepts `years`, `months`, `weeks`, `days`, `hours`,
   `minutes` and `seconds`; month and year additions clamp to the last day of
-  the target month. `datetime.diff` accepts `ms`, `seconds`, `minutes`,
-  `hours` and `days`.
+  the target month. `zone` selects the calendar and resolves the offset at
+  the destination, so adding a month across DST stays one wall-clock month.
+  `datetime.diff` accepts `ms`, `seconds`, `minutes`, `hours` and `days`.
 - `datetime.now()` returns Unix milliseconds from the host wall clock.
-- Named IANA zones such as `Asia/Shanghai` are rejected for now. `local` uses
-  the host's current offset, including DST, so formatting a timestamp from a
-  different DST period with `zone: 'local'` can be off by one hour until the
-  named-zone backend lands.
+- Named IANA zones read the host's timezone database (TZif) on POSIX. Fun does
+  not ship tzdata; updating it is the OS or container's job. The search order
+  is `FUN_TZDIR`, `ZONEINFO`, then `/usr/share/zoneinfo`, `/usr/lib/zoneinfo`,
+  `/usr/share/lib/zoneinfo` and `/etc/zoneinfo`. Minimal images need a
+  tzdata package or a mounted zoneinfo tree.
+- Windows has no IANA tree, so named zones raise there; `utc`, `local` and
+  fixed offsets still work. A safe build falls back the same way because
+  native file access is denied.
+- On POSIX, `local` calls the host's `localtime` for the requested instant, so
+  `TZ`, `/etc/localtime` and DST rules outside the current period are handled
+  correctly. Windows `local` uses the host's current offset.
 
 ## Cron scheduling
 
@@ -208,7 +217,8 @@ s.run();                                             // or s.tick() in a loop
   (`?`, `L`, `W`, `#`, year) are rejected.
 - `run()` sleeps until the nearest job (capped at 1 s) and fires a missed
   occurrence once. Due times use local wall time; intervals use a monotonic
-  clock. There is no timezone/DST control yet.
+  clock. Wall times follow the host's DST rules; there is no per-job timezone
+  override yet.
 - For an `HttpServer` or another poll loop, drive one pass with `tick()` and
   `nextWaitMs(maxMs)` instead of `run()`. Callbacks run synchronously, so a
   slow handler delays the loop; `tick()` is rejected while `run()` is active.

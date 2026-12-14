@@ -10,8 +10,10 @@
   ISO 8601 / RFC 3339 日期时间、小数秒和 `Z` / `+08:00` / `-0530` 偏移；
   `datetime.format` 支持常用的 Delphi 记号，另加 `zzz`（毫秒）和 `ooo`
   （偏移）；`iso`、`add`、`diff`、`unix`、`fromUnix` 和 `zoneOffset`
-  覆盖常用换算和运算。目前支持固定偏移和宿主当前本地偏移，命名 IANA
-  时区会在时区数据库落地前直接拒绝。
+  覆盖常用换算和运算。支持固定偏移、`local` 和 IANA 命名时区。命名时区
+  读取宿主 TZif 时区库，Fun 本身不内置也不更新 tzdata；Windows 和 safe
+  构建保留固定偏移与 `local`。POSIX 上 `local` 现在按目标时刻调用宿主
+  `localtime`，当前时段之外的 DST 也能正确处理。
 
 - `fun pack` 现在为每个 payload 条目写入真实 CRC32，不再是全零占位。自带
   运行时在解包时逐条校验，损坏的归档会被拒绝；标准 zip 工具也能检查

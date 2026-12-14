@@ -31,4 +31,5 @@ now positive: True
 local parse: True
 invalid day: True
 invalid text: True
-named zone rejected: True
+named zone or clear error: True
+invalid zone rejected: True

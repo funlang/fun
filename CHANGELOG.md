@@ -11,8 +11,11 @@ This project records notable changes in the style of [Keep a Changelog](https://
   `Z` / `+08:00` / `-0530` offsets; `datetime.format` supports the usual
   Delphi tokens plus `zzz` (milliseconds) and `ooo` (offset); `iso`, `add`,
   `diff`, `unix`, `fromUnix` and `zoneOffset` cover the common arithmetic and
-  conversion paths. Fixed offsets and the host's current local offset are
-  supported. Named IANA zones are rejected until the zone database lands.
+  conversion paths. Fixed offsets, `local`, and named IANA zones are
+  supported. Named zones read the host's TZif database, so Fun never ships
+  or updates tzdata itself; Windows and safe builds keep the fixed-offset and
+  `local` paths. On POSIX, `local` now calls the host's `localtime` for the
+  requested instant, so DST outside the current period is handled correctly.
 
 - `fun pack` now records a real CRC32 for every payload entry instead of the
   zero placeholder. The bundled runtime verifies each entry while unpacking
