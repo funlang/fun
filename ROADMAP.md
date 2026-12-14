@@ -52,7 +52,7 @@
 | K-03 | 内核 | P2 | OPEN | H-06 Delphi/32 位与 Int64 极值边界未复测 | 本地 hazards 清单 |
 | K-05 | 内核 | P3 | OPEN | `result` 由脚本手动初始化；重复调用会复用旧栈槽，新库入口需写 `result = nil` / `0` | `src/core/core.pas:1058`、`src/core/base.pas:980` |
 | D-02 | 数据 | P2 | OPEN | FD fixed-length binary 跨端退化为文本 | `art/notes/data-format-alignment.md` |
-| D-03 | 数据 | P2 | OPEN | 日期/时间跨端约定未统一 | `art/notes/data-format-alignment.md` |
+| D-03 | 数据 | P2 | OPEN | 命名时区已改为读取宿主 TZif（不内置 tzdata）；Windows 无 IANA 树，仍只支持 UTC/local/固定偏移 | `fun/lib/lib-time.fun`，D-02 |
 | D-05 | 数据 | P3 | OPEN | FD/JSON 其余低风险一致性项 | `art/notes/data-format-alignment.md` |
 | P-02 | 平台 | P2 | OPEN | `lib-os` 全量 host 分派器未做 | `art/notes/library-port-plan.md` |
 | P-03 | 平台 | P2 | OPEN | `lib-message`/`lib-async`/`lib-jsasync` 仍依赖消息泵或线程 | `art/notes/linux-capabilities.md` |

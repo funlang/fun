@@ -160,15 +160,22 @@ datetime.diff(t, 0, 'days');
   传 `local: true` 则按本地时间解释。
 - `datetime.format(ms, pattern, [zone: ...])` 支持 `yyyy`、`yy`、`mm`、
   `dd`、`hh`、`nn`、`ss`、`zzz`（毫秒）和 `ooo`（如 `+08:00` 的偏移）。
-  时区可以是 `utc`、`local` 或固定偏移。
+  时区可以是 `utc`、`local`、固定偏移，或 `Asia/Shanghai` 这类 IANA 名称。
 - `datetime.iso(ms, [zone: ...])` 始终输出 RFC 3339，UTC 用 `Z`。
 - `datetime.add` 接受 `years`、`months`、`weeks`、`days`、`hours`、
-  `minutes`、`seconds`；加月和加年会夹到目标月的最后一天。`datetime.diff`
-  接受 `ms`、`seconds`、`minutes`、`hours`、`days`。
+  `minutes`、`seconds`；加月和加年会夹到目标月的最后一天。`zone` 决定按哪个
+  日历计算，并在目标时刻重新解析偏移，所以跨 DST 加一个月仍是同一个墙钟月。
+  `datetime.diff` 接受 `ms`、`seconds`、`minutes`、`hours`、`days`。
 - `datetime.now()` 返回宿主墙钟的 Unix 毫秒。
-- 目前不接受 `Asia/Shanghai` 这类 IANA 命名时区。`local` 使用宿主当前
-  偏移（含 DST），所以用 `zone: 'local'` 格式化另一个 DST 周期的时刻，
-  在命名时区后端落地前可能差一小时。
+- POSIX 上 IANA 命名时区读取宿主时区库（TZif）。Fun 不内置 tzdata，更新
+  由操作系统或容器负责。查找顺序是 `FUN_TZDIR`、`ZONEINFO`，然后是
+  `/usr/share/zoneinfo`、`/usr/lib/zoneinfo`、`/usr/share/lib/zoneinfo`
+  和 `/etc/zoneinfo`。精简镜像需要安装 tzdata 或挂载 zoneinfo 目录。
+- Windows 没有 IANA 时区库，命名时区会报错；`utc`、`local` 和固定偏移
+  仍可用。safe 构建因禁用原生文件访问，行为相同。
+- POSIX 上 `local` 按目标时刻调用宿主 `localtime`，因此 `TZ`、
+  `/etc/localtime` 和当前时段之外的 DST 规则都能正确处理。Windows 的
+  `local` 仍使用宿主当前偏移。
 
 ## Cron 调度
 
@@ -190,7 +197,8 @@ s.run();                                             // 或在循环里调用 s.
   步长与 `@hourly`/`@daily`；Quartz/AWS 的 `?`、`L`、`W`、`#` 和年字段
   直接拒绝。
 - `run()` 睡到最近任务（单次上限 1s），错过的周期只补一次。到期用本地墙钟，
-  间隔用单调时钟；暂不提供时区/DST 控制。
+  间隔用单调时钟；暂未补偿 DST 跳变，跨切换的任务可能早/晚一小时，也暂不
+  提供按任务覆盖时区。
 - 要和 `HttpServer` 或其它 poll 循环共用线程，用 `tick()` 和
   `nextWaitMs(maxMs)` 驱动单次 pass。回调同步执行，慢 handler 会拖住循环；
   `run()` 活跃时拒绝 `tick()`。

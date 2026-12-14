@@ -44,6 +44,7 @@ lib-string-test.fun	demo/lib-string-test.fun	snap
 lib-type-test.fun	demo/lib-type-test.fun	snap
 lib-time-test.fun	demo/lib-time-test.fun	smoke
 lib-time-datetime-test.fun	test/lib-time-datetime-test.fun	snap
+lib-time-tz-test.fun	test/lib-time-tz-test.fun	smoke
 raw-address-getapi.fun	test/raw-address-getapi.fun	snap
 lib-os-dispatch-prototype.fun	test/lib-os-dispatch-prototype.fun	snap
 libc-outbuf.fun	test/libc-outbuf.fun	snap
