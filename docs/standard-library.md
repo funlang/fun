@@ -217,8 +217,9 @@ s.run();                                             // or s.tick() in a loop
   (`?`, `L`, `W`, `#`, year) are rejected.
 - `run()` sleeps until the nearest job (capped at 1 s) and fires a missed
   occurrence once. Due times use local wall time; intervals use a monotonic
-  clock. Wall times follow the host's DST rules; there is no per-job timezone
-  override yet.
+  clock. DST transitions are not compensated yet, so a job whose next
+  occurrence spans a change may fire an hour early or late. There is also no
+  per-job timezone override yet.
 - For an `HttpServer` or another poll loop, drive one pass with `tick()` and
   `nextWaitMs(maxMs)` instead of `run()`. Callbacks run synchronously, so a
   slow handler delays the loop; `tick()` is rejected while `run()` is active.
