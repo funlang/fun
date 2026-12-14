@@ -12,13 +12,24 @@ use 'lib-host.fun';
 ########################################
 #   datetime object
 #     datetime.now()                       # Unix milliseconds, UTC
-#     datetime.parse(s, [local: true])     # ISO 8601 / RFC 3339 -> Unix ms
+#     datetime.parse(s, [zone: ..., disambiguation: ..., offset: ...])
+#                                          # RFC 3339 / RFC 9557 -> Unix ms
 #     datetime.format(ms, pattern, [zone: '+08:00' | 'local' | 'utc' | 'Asia/Shanghai'])
-#     datetime.iso(ms, [zone: ...])        # RFC 3339 string
+#     datetime.iso(ms, [zone: ...])        # RFC 3339 / ISO 8601 string
+#     datetime.fromParts(y, mo, d, h, mi, s, ms, [zone: ..., disambiguation: ...])
 #     datetime.add(ms, [days: 1, hours: 2, months: 1, ...])
 #     datetime.diff(a, b, 'days' | 'hours' | 'minutes' | 'seconds' | 'ms')
 #     datetime.unix(ms) / datetime.fromUnix(sec, ms)
-#     datetime.zoneOffset('Asia/Shanghai' | '+08:00' | 'local', ms)  # minutes east of UTC
+#     datetime.zoneOffset('Asia/Shanghai' | '+08:00' | 'local', ms)  # minutes east
+#     datetime.zoneOffsetSeconds(...)                                # seconds east
+#
+# parse accepts an RFC 9557 suffix such as 2026-07-01T12:00:00+08:00[Asia/Shanghai].
+# A wall time without an offset is resolved in `zone` with the RFC 5545 / Temporal
+# `compatible` default: an overlap picks the earlier instant, a gap shifts forward.
+# Pass disambiguation: 'earlier' | 'later' | 'reject' to override that choice.
+# If the string has both a numeric offset and a zone, offset: 'reject' (default)
+# requires them to agree, 'prefer' falls back to the zone, 'ignore' uses the zone
+# and 'use' keeps the numeric offset.
 #
 # The canonical value is Unix milliseconds in UTC. Named IANA zones are read
 # from the host's tzdata (TZif) on POSIX. Windows and safe builds support only
@@ -179,33 +190,51 @@ fun _dtParseOffset(s)
   var body = t.substr(1);
   var hh = 0;
   var mm = 0;
+  var ss = 0;
   var cp = body.subpos(':');
   if cp >= 0 then
     hh = body.substr(0, cp).toNum();
-    mm = body.substr(cp + 1).toNum();
+    var rest = body.substr(cp + 1);
+    var cp2 = rest.subpos(':');
+    if cp2 >= 0 then
+      mm = rest.substr(0, cp2).toNum();
+      ss = rest.substr(cp2 + 1).toNum();
+    else
+      mm = rest.toNum();
+    end if;
+  elsif body.length() >= 6 then
+    hh = body.substr(0, 2).toNum();
+    mm = body.substr(2, 2).toNum();
+    ss = body.substr(4, 2).toNum();
   elsif body.length() >= 4 then
     hh = body.substr(0, 2).toNum();
     mm = body.substr(2, 2).toNum();
   else
     hh = body.toNum();
   end if;
-  if hh > 23 or mm > 59 then
+  if hh > 23 or mm > 59 or ss > 59 then
     raise 'datetime: invalid zone offset "' & s & '"';
   end if;
-  var off = hh * 60 + mm;
+  var off = hh * 3600 + mm * 60 + ss;
   if sign = '-' then off = 0 - off; end if;
   result = off;
 end fun;
 
-fun _dtOffsetText(minutes)
-  var a = minutes;
+fun _dtOffsetText(seconds)
+  var a = seconds;
   var sign = '+';
   if a < 0 then sign = '-'; a = 0 - a; end if;
-  result = sign & _dtPad(a div 60, 2) & ':' & _dtPad(a mod 60, 2);
+  var hh = a div 3600;
+  var mm = (a mod 3600) div 60;
+  var ss = a mod 60;
+  result = sign & _dtPad(hh, 2) & ':' & _dtPad(mm, 2);
+  // RFC 3339 stops at minutes; sub-minute historical offsets use the ISO 8601
+  // seconds form so a wall time and its offset stay self-consistent.
+  if ss <> 0 then result = result & ':' & _dtPad(ss, 2); end if;
 end fun;
 
 //==============================================================
-// system tzdata (TZif v1/v2/v3)
+// system tzdata (TZif v1/v2/v3/v4, RFC 9636)
 //==============================================================
 // Named zones read the host's timezone database. Fun does not ship tzdata;
 // updating it is the OS or container's job. Windows has no IANA tree, so only
@@ -275,10 +304,13 @@ fun _dtTzParse(s, path)
   if s = nil or s.length() < 44 then raise 'datetime: invalid tzdata file ' & path; end if;
   if s.substr(0, 4) <> 'TZif' then raise 'datetime: invalid tzdata file ' & path; end if;
   var ver = s.toByte(4);
-  if ver <> 49 and ver <> 50 and ver <> 51 then
+  // RFC 9636 defines versions 1 through 4. Version 4 only changes how the
+  // leap-second table may be truncated, and Unix time ignores leap seconds,
+  // so it uses the same 64-bit block and POSIX footer as versions 2 and 3.
+  if ver <> 49 and ver <> 50 and ver <> 51 and ver <> 52 then
     raise 'datetime: unsupported tzdata version in ' & path;
   end if;
-  var wide = ver = 50 or ver = 51;
+  var wide = ver >= 50;
   var c = _dtTzCounts(s, 0);
   var p = 44;
   if wide then
@@ -662,7 +694,7 @@ fun _dtTimeBuf(sec)
   result = b;
 end fun;
 
-fun _dtLocalOffsetAt(sec)
+fun _dtLocalOffsetSecAt(sec)
   if _dtLocalTimeR = nil then result = nil; return; end if;
   _dtTzSet();
   var tb = _dtTimeBuf(sec);
@@ -677,7 +709,7 @@ end fun;
 
 fun _dtLocalOffsetMs(ms)
   if not IsWindows() then
-    var off = _dtLocalOffsetAt(_dtFloorDiv(ms, 1000));
+    var off = _dtLocalOffsetSecAt(_dtFloorDiv(ms, 1000));
     if off.type() = 0 then
       // localtime_r is unavailable; fall through to the current-offset guess.
     else
@@ -692,27 +724,268 @@ fun _dtLocalOffsetMs(ms)
   result = _dtFloorDiv(localMs - utcMs + 30000, 60000) * 60000;
 end fun;
 
-fun _dtZoneOffset(zone, ms)
+fun _dtZoneInfo(zone)
   var raw = _dtTrim('' & (zone or 'utc'));
+  var zi = new [];
+  zi.name = raw;
   var z = raw.lower();
-  if z = '' or z = 'utc' or z = 'z' or z = 'gmt' then result = 0; return; end if;
-  if z = 'local' then result = _dtLocalOffsetMs(ms) div 60000; return; end if;
+  if z = '' or z = 'utc' or z = 'z' or z = 'gmt' then
+    zi.kind = 'fixed'; zi.fixed = 0; result = zi; return;
+  end if;
+  if z = 'local' then
+    zi.kind = 'local'; result = zi; return;
+  end if;
   if raw.substr(0, 1) = '+' or raw.substr(0, 1) = '-' then
-    result = _dtParseOffset(raw);
+    zi.kind = 'fixed'; zi.fixed = _dtParseOffset(raw); result = zi; return;
+  end if;
+  zi.kind = 'named'; zi.zone = _dtTzFind(raw);
+  result = zi;
+end fun;
+
+fun _dtOffsetSecAt(zi, sec)
+  if zi.kind = 'fixed' then result = zi.fixed; return; end if;
+  if zi.kind = 'local' then
+    var off = _dtLocalOffsetSecAt(sec);
+    if off <> nil then result = off; return; end if;
+    result = _dtLocalOffsetMs(sec * 1000) div 1000;
     return;
   end if;
-  result = _dtTzOffsetAt(_dtTzFind(raw), _dtFloorDiv(ms, 1000)) div 60;
+  result = _dtTzOffsetAt(zi.zone, sec);
+end fun;
+
+fun _dtOffsetList(zi, wallSec)
+  var list = new [];
+  if zi.kind = 'fixed' then
+    list.@add(zi.fixed); result = list; return;
+  end if;
+  if zi.kind = 'named' then
+    if zi.zone.unique = nil then
+      var u = new [];
+      u.@add(zi.zone.first);
+      for o in zi.zone.offs do
+        var seen = false;
+        for x in u do
+          if x = o then seen = true; end if;
+        end do;
+        if not seen then u.@add(o); end if;
+      end do;
+      zi.zone.unique = u;
+    end if;
+    result = zi.zone.unique;
+    return;
+  end if;
+  // Local time has no offset list, so sample both sides of the wall time. Two
+  // days either side covers every real DST and political transition.
+  var probes = [0 - 172800, 0 - 86400, 0 - 43200, 0 - 3600, 0,
+                3600, 43200, 86400, 172800];
+  for d in probes do
+    var o = _dtOffsetSecAt(zi, wallSec + d);
+    if o <> nil then
+      var seen = false;
+      for x in list do
+        if x = o then seen = true; end if;
+      end do;
+      if not seen then list.@add(o); end if;
+    end if;
+  end do;
+  if list.@count() = 0 then
+    list.@add(_dtLocalOffsetMs(wallSec * 1000) div 1000);
+  end if;
+  result = list;
+end fun;
+
+fun _dtSortByUtc(list)
+  var i = 1;
+  while i < list.@count() do
+    var x = list[i];
+    var j = i - 1;
+    while j >= 0 and list[j]['utc'] > x['utc'] do
+      list[j + 1] = list[j];
+      j -= 1;
+    end do;
+    list[j + 1] = x;
+    i += 1;
+  end do;
+end fun;
+
+// Resolve a local wall time to an instant. This is the single implementation
+// used by parse, fromParts and add. It follows RFC 5545 section 3.3.5 and the
+// Temporal/Jiff `compatible` default: an overlap chooses the earlier instant,
+// and a gap chooses the later instant (the wall time shifted forward by the gap).
+fun _dtResolveWallMs(wallMs, zone, disambiguation)
+  var zi = _dtZoneInfo(zone);
+  var d = ('' & (disambiguation or 'compatible')).lower();
+  if d <> 'compatible' and d <> 'earlier' and d <> 'later' and d <> 'reject' then
+    raise 'datetime: invalid disambiguation "' & d & '"';
+  end if;
+  var wallSec = _dtFloorDiv(wallMs, 1000);
+  var rem = wallMs - wallSec * 1000;
+  var offs = _dtOffsetList(zi, wallSec);
+  var valid = new [];
+  for off in offs do
+    var u = wallSec - off;
+    var actual = _dtOffsetSecAt(zi, u);
+    if actual <> nil and actual = off then
+      var dup = false;
+      for v in valid do
+        if v['utc'] = u then dup = true; end if;
+      end do;
+      if not dup then
+        var rec = new [];
+        rec['utc'] = u;
+        rec['off'] = off;
+        valid.@add(rec);
+      end if;
+    end if;
+  end do;
+  _dtSortByUtc(valid);
+
+  var r = new [];
+  r.zone = zi.name;
+  r.disambiguation = d;
+  var n = valid.@count();
+  if n = 0 then
+    // The wall time does not exist in this zone: a forward transition. The
+    // pre-gap offset produces the later instant, the post-gap offset the earlier.
+    var ob = _dtOffsetSecAt(zi, wallSec - 172800);
+    var oa = _dtOffsetSecAt(zi, wallSec + 172800);
+    if ob = nil then ob = 0; end if;
+    if oa = nil then oa = ob; end if;
+    var uPre = wallSec - ob;
+    var uPost = wallSec - oa;
+    var early = uPre;
+    var late = uPost;
+    if uPost < uPre then early = uPost; late = uPre; end if;
+    r.kind = 'gap';
+    r.offBefore = ob;
+    r.offAfter = oa;
+    r.earlier = early * 1000 + rem;
+    r.later = late * 1000 + rem;
+    if d = 'reject' then
+      raise 'datetime: local time does not exist in zone "' & zi.name & '"';
+    elsif d = 'earlier' then
+      r.ms = r.earlier;
+    else
+      // compatible and later both choose the later instant in a gap.
+      r.ms = r.later;
+    end if;
+  elsif n = 1 then
+    r.kind = 'unique';
+    r.offBefore = valid[0]['off'];
+    r.offAfter = valid[0]['off'];
+    r.earlier = valid[0]['utc'] * 1000 + rem;
+    r.later = r.earlier;
+    r.ms = r.earlier;
+  else
+    r.kind = 'overlap';
+    r.offBefore = valid[0]['off'];
+    r.offAfter = valid[n - 1]['off'];
+    r.earlier = valid[0]['utc'] * 1000 + rem;
+    r.later = valid[n - 1]['utc'] * 1000 + rem;
+    if d = 'reject' then
+      raise 'datetime: local time is ambiguous in zone "' & zi.name & '"';
+    elsif d = 'later' then
+      r.ms = r.later;
+    else
+      r.ms = r.earlier;
+    end if;
+  end if;
+  result = r;
+end fun;
+
+fun _dtZoneOffsetSec(zone, ms)
+  var zi = _dtZoneInfo(zone);
+  result = _dtOffsetSecAt(zi, _dtFloorDiv(ms, 1000));
+end fun;
+
+fun _dtZoneOffset(zone, ms)
+  result = _dtZoneOffsetSec(zone, ms) div 60;
+end fun;
+
+// Parse the optional RFC 9557 suffix after an RFC 3339 timestamp. The first
+// bracketed item without '=' is the time zone annotation; the rest are suffix
+// tags. Unknown elective tags are ignored, unknown critical tags are rejected.
+fun _dtSuffix(s)
+  var r = new [];
+  r.base = s;
+  r.zone = nil;
+  var at = s.subpos('[');
+  if at < 0 then result = r; return; end if;
+  r.base = _dtTrim(s.substr(0, at));
+  var rest = s.substr(at);
+  var pos = 0;
+  while pos < rest.length() do
+    if rest.substr(pos, 1) <> '[' then
+      raise 'datetime.parse: invalid suffix in "' & s & '"';
+    end if;
+    var close = rest.substr(pos + 1).subpos(']');
+    if close < 0 then
+      raise 'datetime.parse: unterminated suffix in "' & s & '"';
+    end if;
+    var inner = rest.substr(pos + 1, close);
+    pos = pos + close + 2;
+    if inner = '' then raise 'datetime.parse: empty suffix in "' & s & '"'; end if;
+    var crit = false;
+    if inner.substr(0, 1) = '!' then
+      crit = true;
+      inner = inner.substr(1);
+    end if;
+    if inner = '' then raise 'datetime.parse: empty suffix in "' & s & '"'; end if;
+    var eq = inner.subpos('=');
+    if eq >= 0 then
+      var key = inner.substr(0, eq);
+      var val = inner.substr(eq + 1);
+      if key = 'u-ca' then
+        // Fun uses the Gregorian/ISO calendar only. An elective u-ca tag can
+        // be ignored, but a critical one must be understood.
+        if crit and val <> 'iso8601' and val <> 'gregory' then
+          raise 'datetime.parse: unsupported critical calendar "' & val & '"';
+        end if;
+      elsif crit then
+        raise 'datetime.parse: unsupported critical suffix "' & inner & '"';
+      end if;
+    else
+      if r.zone <> nil then
+        raise 'datetime.parse: multiple time zone annotations';
+      end if;
+      r.zone = inner;
+    end if;
+  end do;
+  result = r;
 end fun;
 
 fun _dtParse(s, opts)
   opts = opts or [];
   var t = _dtTrim('' & s);
   if t = '' then raise 'datetime.parse: empty input'; end if;
-  var offMin = nil;
+
+  var sfx = _dtSuffix(t);
+  t = sfx.base;
+  if t = '' then raise 'datetime.parse: empty timestamp'; end if;
+
+  var optZone = opts.zone;
+  if optZone = '' then optZone = nil; end if;
+  if optZone = nil and opts.local = true then optZone = 'local'; end if;
+  var zone = nil;
+  if sfx.zone <> nil then
+    if optZone <> nil then
+      raise 'datetime.parse: zone option conflicts with the time zone suffix';
+    end if;
+    zone = sfx.zone;
+  else
+    zone = optZone;
+  end if;
+  // Validate the annotation even when an explicit offset fixes the instant.
+  if zone <> nil then _dtZoneInfo(zone); end if;
+
+  var hasOffset = false;
+  var zulu = false;
+  var offSec = 0;
 
   var last = t.substr(t.length() - 1, 1);
   if last = 'Z' or last = 'z' then
-    offMin = 0;
+    hasOffset = true;
+    zulu = true;
     t = t.substr(0, t.length() - 1);
   else
     var i = t.length() - 1;
@@ -728,10 +1001,12 @@ fun _dtParse(s, opts)
       end if;
     end do;
     if at >= 0 then
-      offMin = _dtParseOffset(t.substr(at));
+      offSec = _dtParseOffset(t.substr(at));
+      hasOffset = true;
       t = t.substr(0, at);
     end if;
   end if;
+  t = _dtTrim(t);
 
   t = t.replace('T', ' ').replace('t', ' ');
   var sp = t.subpos(' ');
@@ -785,26 +1060,56 @@ fun _dtParse(s, opts)
   end if;
 
   var days = _dtDaysFromCivil(y, m, d);
-  var wall = days * 86400 + hh * 3600 + nn * 60 + ss;
-  if offMin = nil then
-    if opts.local = true then
-      // Resolve the wall time once, then re-resolve at the guessed instant so
-      // DST gaps and overlaps use the offset that actually applies.
-      var off1 = _dtLocalOffsetMs(wall * 1000 + ff) div 60000;
-      var utc1 = (wall - off1 * 60) * 1000 + ff;
-      offMin = _dtLocalOffsetMs(utc1) div 60000;
-    else
-      offMin = 0;
+  var wallMs = (days * 86400 + hh * 3600 + nn * 60 + ss) * 1000 + ff;
+
+  if zone <> nil then
+    var zi = _dtZoneInfo(zone);
+    if not hasOffset then
+      result = _dtResolveWallMs(wallMs, zone, opts.disambiguation).ms;
+      return;
     end if;
+    var candidate = wallMs - offSec * 1000;
+    if zulu then
+      // RFC 9557: Z fixes the instant and does not claim a local offset.
+      result = candidate;
+      return;
+    end if;
+    var mode = ('' & (opts.offset or 'reject')).lower();
+    if mode <> 'use' and mode <> 'ignore' and mode <> 'prefer' and mode <> 'reject' then
+      raise 'datetime.parse: invalid offset mode "' & mode & '"';
+    end if;
+    if mode = 'use' then
+      result = candidate;
+      return;
+    elsif mode = 'ignore' then
+      result = _dtResolveWallMs(wallMs, zone, opts.disambiguation).ms;
+      return;
+    end if;
+    var expected = _dtOffsetSecAt(zi, _dtFloorDiv(candidate, 1000));
+    if expected = offSec then
+      result = candidate;
+    elsif mode = 'prefer' then
+      result = _dtResolveWallMs(wallMs, zone, opts.disambiguation).ms;
+    else
+      raise 'datetime.parse: offset ' & _dtOffsetText(offSec) &
+            ' does not match zone "' & zi.name & '" at that instant';
+    end if;
+    return;
   end if;
-  result = (wall - offMin * 60) * 1000 + ff;
+
+  if hasOffset then
+    result = wallMs - offSec * 1000;
+  else
+    // Unqualified input is UTC, matching the documented prior behaviour.
+    result = wallMs;
+  end if;
 end fun;
 
 fun _dtFormat(ms, pattern, opts)
   opts = opts or [];
   var z = opts.zone or 'utc';
-  var offMin = _dtZoneOffset(z, ms);
-  var t = ms + offMin * 60000;
+  var offSec = _dtZoneOffsetSec(z, ms);
+  var t = ms + offSec * 1000;
   var days = _dtFloorDiv(t, _dtDayMs);
   var rem = t - days * _dtDayMs;
   var c = _dtCivilFromDays(days);
@@ -837,7 +1142,7 @@ fun _dtFormat(ms, pattern, opts)
     elsif rest.substr(0, 3) = 'zzz' then
       out &= _dtPad(ff, 3); i += 3;
     elsif rest.substr(0, 3) = 'ooo' then
-      out &= _dtOffsetText(offMin); i += 3;
+      out &= _dtOffsetText(offSec); i += 3;
     else
       out &= p.substr(i, 1); i += 1;
     end if;
@@ -848,16 +1153,16 @@ end fun;
 fun _dtIso(ms, opts)
   opts = opts or [];
   var z = opts.zone or 'utc';
-  var offMin = _dtZoneOffset(z, ms);
+  var offSec = _dtZoneOffsetSec(z, ms);
   var body = _dtFormat(ms, 'yyyy-MM-ddThh:nn:ss.zzz', [zone: z]);
-  if offMin = 0 then result = body & 'Z'; else result = body & _dtOffsetText(offMin); end if;
+  if offSec = 0 then result = body & 'Z'; else result = body & _dtOffsetText(offSec); end if;
 end fun;
 
 fun _dtAdd(ms, opts)
   opts = opts or [];
   var z = opts.zone or 'utc';
-  var offMin = _dtZoneOffset(z, ms);
-  var t = ms + offMin * 60000;
+  var offSec = _dtZoneOffsetSec(z, ms);
+  var t = ms + offSec * 1000;
   var days = _dtFloorDiv(t, _dtDayMs);
   var rem = t - days * _dtDayMs;
   var c = _dtCivilFromDays(days);
@@ -877,14 +1182,28 @@ fun _dtAdd(ms, opts)
   var base = _dtDaysFromCivil(y, m, d) * _dtDayMs + rem;
   base += (opts.weeks or 0) * 7 * _dtDayMs;
   base += (opts.days or 0) * _dtDayMs;
-  base += (opts.hours or 0) * 3600000;
-  base += (opts.minutes or 0) * 60000;
-  base += (opts.seconds or 0) * 1000;
-  // Resolve the offset at the destination: adding six months across a DST
-  // boundary must not reuse the source offset.
-  var guess = base - offMin * 60000;
-  var target = _dtZoneOffset(z, guess);
-  result = base - target * 60000;
+  // Calendar units are applied to the wall time and resolved at the
+  // destination. Hours, minutes and seconds are exact durations, so they are
+  // added after the DST-aware resolution. This matches java.time and Temporal.
+  var out = _dtResolveWallMs(base, z, opts.disambiguation).ms;
+  out += (opts.hours or 0) * 3600000;
+  out += (opts.minutes or 0) * 60000;
+  out += (opts.seconds or 0) * 1000;
+  result = out;
+end fun;
+
+fun _dtFromParts(y, mo, d, h, mi, s, ff, opts)
+  opts = opts or [];
+  if not _dtValidDate(y, mo, d) or h > 23 or mi > 59 or s > 59 or ff > 999 or ff < 0 then
+    raise 'datetime.fromParts: invalid date/time';
+  end if;
+  var wallMs = (_dtDaysFromCivil(y, mo, d) * 86400 + h * 3600 + mi * 60 + s) * 1000 + ff;
+  var zone = opts.zone;
+  if zone = nil or zone = '' then
+    result = wallMs;
+    return;
+  end if;
+  result = _dtResolveWallMs(wallMs, zone, opts.disambiguation).ms;
 end fun;
 
 fun _dtDiff(a, b, unit)
@@ -915,6 +1234,10 @@ class _DateTimeApi()
     result = _dtIso(ms, opts);
   end fun;
 
+  fun fromParts(y, mo, d, h, mi, s, ff, opts)
+    result = _dtFromParts(y, mo, d, h, mi, s, ff, opts);
+  end fun;
+
   fun add(ms, opts)
     result = _dtAdd(ms, opts);
   end fun;
@@ -933,6 +1256,10 @@ class _DateTimeApi()
 
   fun zoneOffset(zone, ms)
     result = _dtZoneOffset(zone, ms);
+  end fun;
+
+  fun zoneOffsetSeconds(zone, ms)
+    result = _dtZoneOffsetSec(zone, ms);
   end fun;
 end class;
 

@@ -39,6 +39,56 @@ ok('from unix', datetime.fromUnix(1, 999) = 1999);
 ok('zone east', datetime.zoneOffset('+08:00', 0) = 480);
 ok('zone west', datetime.zoneOffset('-05:30', 0) = 0 - 330);
 ok('zone utc', datetime.zoneOffset('UTC', 0) = 0);
+ok('zone seconds east', datetime.zoneOffsetSeconds('+08:00', 0) = 28800);
+ok('zone seconds west', datetime.zoneOffsetSeconds('-05:30', 0) = 0 - 19800);
+
+ok('offset seconds parse', datetime.parse('1970-01-01T00:00:00-00:44:30') = 2670000);
+ok('format offset seconds', datetime.format(0, 'ooo', [zone: '-00:44:30']) = '-00:44:30');
+ok('iso offset seconds', datetime.iso(0, [zone: '-00:44:30']) = '1969-12-31T23:15:30.000-00:44:30');
+
+ok('ixdtf fixed', datetime.parse('2026-12-13T10:00:00+08:00[+08:00]') = 1797127200000);
+ok('ixdtf utc', datetime.parse('2026-12-13T10:00:00[UTC]') = 1797156000000);
+ok('ixdtf z utc', datetime.parse('2026-12-13T10:00:00Z[UTC]') = 1797156000000);
+ok('ixdtf elective tag', datetime.parse('2026-12-13T10:00:00Z[knort=blargel]') = 1797156000000);
+ok('ixdtf critical calendar', datetime.parse('2026-12-13T10:00:00Z[!u-ca=iso8601]') = 1797156000000);
+ok('zone option', datetime.parse('2026-12-13 10:00:00', [zone: '+08:00']) = 1797127200000);
+
+ok('from parts', datetime.fromParts(1970, 1, 1, 0, 0, 0, 0) = 0);
+ok('from parts zone', datetime.fromParts(1970, 1, 1, 0, 0, 0, 0, [zone: '+08:00']) = 0 - 28800000);
+
+var addBase = datetime.parse('2026-01-01T00:00:00+08:00');
+ok('add exact hour', datetime.add(addBase, [hours: 1, zone: '+08:00']) - addBase = 3600000);
+ok('add exact day', datetime.add(addBase, [days: 1, zone: '+08:00']) - addBase = 86400000);
+
+var offMix = '2026-12-13T10:00:00+08:00[+09:00]';
+ok('offset use', datetime.parse(offMix, [offset: 'use']) = 1797127200000);
+ok('offset ignore', datetime.parse(offMix, [offset: 'ignore']) = 1797123600000);
+ok('offset prefer', datetime.parse(offMix, [offset: 'prefer']) = 1797123600000);
+ok('offset match', datetime.parse('2026-12-13T10:00:00+08:00[+08:00]') = 1797127200000);
+
+var badSuffix = false;
+try datetime.parse('2026-12-13T10:00:00Z[!knort=blargel]'); except badSuffix = true; end try;
+ok('critical suffix rejected', badSuffix);
+
+var badCalendar = false;
+try datetime.parse('2026-12-13T10:00:00Z[!u-ca=chinese]'); except badCalendar = true; end try;
+ok('critical calendar rejected', badCalendar);
+
+var offMismatch = false;
+try datetime.parse(offMix); except offMismatch = true; end try;
+ok('offset mismatch rejected', offMismatch);
+
+var badMode = false;
+try datetime.parse(offMix, [offset: 'nope']); except badMode = true; end try;
+ok('bad offset mode rejected', badMode);
+
+var twoZones = false;
+try datetime.parse('2026-12-13T10:00:00[UTC][+08:00]'); except twoZones = true; end try;
+ok('two zones rejected', twoZones);
+
+var zoneConflict = false;
+try datetime.parse('2026-12-13T10:00:00[UTC]', [zone: '+08:00']); except zoneConflict = true; end try;
+ok('zone conflict rejected', zoneConflict);
 
 var localOff = datetime.zoneOffset('local', 0);
 ok('local range', localOff >= 0 - 840 and localOff <= 840);

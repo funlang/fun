@@ -6,6 +6,15 @@
 
 ## [Unreleased]
 
+- `datetime.parse` 现在接受 RFC 9557（IXDTF）后缀，例如
+  `2026-07-01T12:00:00+08:00[Asia/Shanghai]`，并新增 `zone` 和 `offset`
+  选项。墙钟时间按 RFC 5545 / Temporal 的 `compatible` 规则解析：overlap
+  取较早的瞬间，gap 向后顺移；也可以用
+  `disambiguation: earlier | later | reject`。`datetime.fromParts` 支持用字段
+  构造，`add` 的日历单位在目标时区解析，小时/分钟/秒仍按精确时长处理；
+  `zoneOffsetSeconds` 暴露 TZif 的秒级偏移。接受 RFC 9636 TZif v1 到 v4，
+  闰秒记录忽略。
+
 - `lib-time` 新增带 UTC 和偏移的 `datetime` 对象。`datetime.parse` 接受
   ISO 8601 / RFC 3339 日期时间、小数秒和 `Z` / `+08:00` / `-0530` 偏移；
   `datetime.format` 支持常用的 Delphi 记号，另加 `zzz`（毫秒）和 `ooo`

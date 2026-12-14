@@ -165,29 +165,53 @@ var t = datetime.parse('2026-12-13T10:00:00+08:00');  // 1797127200000
 datetime.iso(t);                                       // 2026-12-13T02:00:00.000Z
 datetime.format(t, 'yyyy-MM-dd hh:nn:ss', [zone: '+08:00']);
                                                        // 2026-12-13 10:00:00
+datetime.parse('2026-07-01T12:00:00+08:00[Asia/Shanghai]');
+datetime.parse('2026-03-08T02:30:00[America/New_York]');
+                                                       // 2026-03-08T07:30:00.000Z
 datetime.add(t, [days: 1, hours: 2]);
 datetime.diff(t, 0, 'days');
 ```
 
-- `datetime.parse(s, [local: true])` accepts ISO 8601 / RFC 3339 dates and
-  times, optional fractional seconds, and `Z`, `+08:00`, `-0530` offsets. An
-  input without an offset is UTC unless `local: true` is passed.
+- `datetime.parse(s, [zone: ..., disambiguation: ..., offset: ...])` accepts
+  RFC 3339 and RFC 9557 (IXDTF) dates and times, optional fractional seconds,
+  `Z` / `+08:00` / `-0530` offsets, and a zone suffix such as
+  `2026-07-01T12:00:00+08:00[Asia/Shanghai]`. Unknown elective suffix tags are
+  ignored; unknown critical tags are rejected.
+- A wall time without an offset is interpreted in `zone` (or `local: true`).
+  Without either it is UTC. `disambiguation` is `compatible` by default:
+  an overlap picks the earlier instant and a gap shifts forward, matching
+  RFC 5545 section 3.3.5 and Temporal. `earlier`, `later` and `reject` are
+  also accepted.
+- When a string has both a numeric offset and a zone, `offset: 'reject'`
+  (the default) requires them to agree, `prefer` falls back to the zone,
+  `ignore` uses the zone, and `use` keeps the numeric offset. `Z[zone]`
+  always fixes the instant, as RFC 9557 specifies.
 - `datetime.format(ms, pattern, [zone: ...])` supports `yyyy`, `yy`, `mm`,
   `dd`, `hh`, `nn`, `ss`, `zzz` (milliseconds) and `ooo` (offset like
   `+08:00`). Zones are `utc`, `local`, a fixed offset, or an IANA name such as
   `Asia/Shanghai`.
-- `datetime.iso(ms, [zone: ...])` always emits RFC 3339, using `Z` for UTC.
+- `datetime.iso(ms, [zone: ...])` emits RFC 3339 for minute-precision
+  offsets, using `Z` for UTC. Historical sub-minute offsets use the ISO 8601
+  seconds form, for example `-00:44:30`.
+- `datetime.fromParts(y, mo, d, h, mi, s, ms, [zone: ..., disambiguation: ...])`
+  resolves fields directly without building a string.
 - `datetime.add` accepts `years`, `months`, `weeks`, `days`, `hours`,
   `minutes` and `seconds`; month and year additions clamp to the last day of
-  the target month. `zone` selects the calendar and resolves the offset at
-  the destination, so adding a month across DST stays one wall-clock month.
+  the target month. Calendar units are applied to the wall time and resolved
+  in `zone`, while hours, minutes and seconds are exact durations added after
+  that resolution. This matches `java.time` and Temporal.
   `datetime.diff` accepts `ms`, `seconds`, `minutes`, `hours` and `days`.
 - `datetime.now()` returns Unix milliseconds from the host wall clock.
+- `datetime.zoneOffset` returns minutes east of UTC;
+  `datetime.zoneOffsetSeconds` returns seconds, which preserves historical
+  offsets such as `-00:44:30`.
 - Named IANA zones read the host's timezone database (TZif) on POSIX. Fun does
   not ship tzdata; updating it is the OS or container's job. The search order
   is `FUN_TZDIR`, `ZONEINFO`, then `/usr/share/zoneinfo`, `/usr/lib/zoneinfo`,
   `/usr/share/lib/zoneinfo` and `/etc/zoneinfo`. Minimal images need a
-  tzdata package or a mounted zoneinfo tree.
+  tzdata package or a mounted zoneinfo tree. RFC 9636 TZif versions 1 through
+  4 are accepted; leap-second records are ignored because Unix time does not
+  count leap seconds.
 - Windows has no IANA tree, so named zones raise there; `utc`, `local` and
   fixed offsets still work. A safe build falls back the same way because
   native file access is denied.

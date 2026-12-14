@@ -151,26 +151,45 @@ var t = datetime.parse('2026-12-13T10:00:00+08:00');  // 1797127200000
 datetime.iso(t);                                       // 2026-12-13T02:00:00.000Z
 datetime.format(t, 'yyyy-MM-dd hh:nn:ss', [zone: '+08:00']);
                                                        // 2026-12-13 10:00:00
+datetime.parse('2026-07-01T12:00:00+08:00[Asia/Shanghai]');
+datetime.parse('2026-03-08T02:30:00[America/New_York]');
+                                                       // 2026-03-08T07:30:00.000Z
 datetime.add(t, [days: 1, hours: 2]);
 datetime.diff(t, 0, 'days');
 ```
 
-- `datetime.parse(s, [local: true])` 接受 ISO 8601 / RFC 3339 日期时间、
-  可选小数秒，以及 `Z`、`+08:00`、`-0530` 偏移。没有偏移时按 UTC 解释，
-  传 `local: true` 则按本地时间解释。
+- `datetime.parse(s, [zone: ..., disambiguation: ..., offset: ...])` 接受
+  RFC 3339 和 RFC 9557（IXDTF）日期时间、可选小数秒、`Z` / `+08:00` /
+  `-0530` 偏移，以及 `[Asia/Shanghai]` 这类时区后缀。未知且非 critical 的
+  后缀标签会忽略，未知且 critical 的标签会报错。
+- 没有偏移的墙钟时间按 `zone` 解释（也可用 `local: true`）；两者都没有时
+  仍按 UTC。`disambiguation` 默认是 `compatible`：overlap 取较早的瞬间，
+  gap 向后顺移，与 RFC 5545 第 3.3.5 节和 Temporal 一致。也支持
+  `earlier`、`later` 和 `reject`。
+- 字符串同时带数字偏移和时区时，`offset: 'reject'`（默认）要求两者一致，
+  `prefer` 不一致时退回时区，`ignore` 忽略偏移按时区解释，`use` 保留数字
+  偏移。按 RFC 9557，`Z[zone]` 始终直接确定瞬间。
 - `datetime.format(ms, pattern, [zone: ...])` 支持 `yyyy`、`yy`、`mm`、
   `dd`、`hh`、`nn`、`ss`、`zzz`（毫秒）和 `ooo`（如 `+08:00` 的偏移）。
   时区可以是 `utc`、`local`、固定偏移，或 `Asia/Shanghai` 这类 IANA 名称。
-- `datetime.iso(ms, [zone: ...])` 始终输出 RFC 3339，UTC 用 `Z`。
+- `datetime.iso(ms, [zone: ...])` 对分钟级偏移输出 RFC 3339，UTC 用 `Z`。
+  历史亚分钟偏移使用 ISO 8601 的秒形式，例如 `-00:44:30`。
+- `datetime.fromParts(y, mo, d, h, mi, s, ms, [zone: ..., disambiguation: ...])`
+  可以直接用字段构造，不必先拼字符串。
 - `datetime.add` 接受 `years`、`months`、`weeks`、`days`、`hours`、
-  `minutes`、`seconds`；加月和加年会夹到目标月的最后一天。`zone` 决定按哪个
-  日历计算，并在目标时刻重新解析偏移，所以跨 DST 加一个月仍是同一个墙钟月。
+  `minutes`、`seconds`；加月和加年会夹到目标月的最后一天。日历单位先作用在
+  墙钟时间上，再在 `zone` 中解析；`hours`、`minutes`、`seconds` 是精确时长，
+  在解析之后相加。这与 `java.time` 和 Temporal 一致。
   `datetime.diff` 接受 `ms`、`seconds`、`minutes`、`hours`、`days`。
 - `datetime.now()` 返回宿主墙钟的 Unix 毫秒。
+- `datetime.zoneOffset` 返回 UTC 以东的分钟数，`datetime.zoneOffsetSeconds`
+  返回秒数，可保留 `-00:44:30` 这类历史偏移。
 - POSIX 上 IANA 命名时区读取宿主时区库（TZif）。Fun 不内置 tzdata，更新
   由操作系统或容器负责。查找顺序是 `FUN_TZDIR`、`ZONEINFO`，然后是
   `/usr/share/zoneinfo`、`/usr/lib/zoneinfo`、`/usr/share/lib/zoneinfo`
   和 `/etc/zoneinfo`。精简镜像需要安装 tzdata 或挂载 zoneinfo 目录。
+  支持 RFC 9636 TZif v1 到 v4；Unix 时间不计闰秒，因此 TZif 的闰秒记录
+  会被忽略。
 - Windows 没有 IANA 时区库，命名时区会报错；`utc`、`local` 和固定偏移
   仍可用。safe 构建因禁用原生文件访问，行为相同。
 - POSIX 上 `local` 按目标时刻调用宿主 `localtime`，因此 `TZ`、

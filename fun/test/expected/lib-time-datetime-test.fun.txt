@@ -26,6 +26,31 @@ from unix: True
 zone east: True
 zone west: True
 zone utc: True
+zone seconds east: True
+zone seconds west: True
+offset seconds parse: True
+format offset seconds: True
+iso offset seconds: True
+ixdtf fixed: True
+ixdtf utc: True
+ixdtf z utc: True
+ixdtf elective tag: True
+ixdtf critical calendar: True
+zone option: True
+from parts: True
+from parts zone: True
+add exact hour: True
+add exact day: True
+offset use: True
+offset ignore: True
+offset prefer: True
+offset match: True
+critical suffix rejected: True
+critical calendar rejected: True
+offset mismatch rejected: True
+bad offset mode rejected: True
+two zones rejected: True
+zone conflict rejected: True
 local range: True
 now positive: True
 local parse: True

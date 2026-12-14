@@ -6,6 +6,16 @@ This project records notable changes in the style of [Keep a Changelog](https://
 
 ## [Unreleased]
 
+- `datetime.parse` now accepts RFC 9557 (IXDTF) suffixes such as
+  `2026-07-01T12:00:00+08:00[Asia/Shanghai]`, plus `zone` and `offset`
+  options. Wall times are resolved with the RFC 5545 / Temporal `compatible`
+  rule: an overlap picks the earlier instant and a gap shifts forward, with
+  `disambiguation: earlier | later | reject` available. `datetime.fromParts`
+  constructs values from fields, `add` resolves calendar units at the
+  destination while keeping hours/minutes/seconds exact, and
+  `zoneOffsetSeconds` exposes TZif's second-precision offsets. TZif versions
+  1 through 4 (RFC 9636) are accepted; leap-second records are ignored.
+
 - `lib-time` gains a `datetime` object with UTC and offset-aware values.
   `datetime.parse` accepts ISO 8601 / RFC 3339 dates, fractional seconds and
   `Z` / `+08:00` / `-0530` offsets; `datetime.format` supports the usual
