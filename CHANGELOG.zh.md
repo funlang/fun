@@ -15,7 +15,8 @@
   `zoneOffsetSeconds` 暴露 TZif 的秒级偏移。接受 RFC 9636 TZif v1 到 v4，
   闰秒记录忽略。
 
-- `lib-time` 新增带 UTC 和偏移的 `datetime` 对象。`datetime.parse` 接受
+- `lib-datetime` 新增带 UTC 和偏移的 `datetime` 对象。`lib-time` 保持不变，
+  只保留原有的内置库和辅助函数。`datetime.parse` 接受
   ISO 8601 / RFC 3339 日期时间、小数秒和 `Z` / `+08:00` / `-0530` 偏移；
   `datetime.format` 支持常用的 Delphi 记号，另加 `zzz`（毫秒）和 `ooo`
   （偏移）；`iso`、`add`、`diff`、`unix`、`fromUnix` 和 `zoneOffset`

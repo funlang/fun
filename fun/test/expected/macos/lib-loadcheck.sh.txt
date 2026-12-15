@@ -30,6 +30,7 @@ LOAD  lib-cmdline
 LOAD  lib-crypt
 LOAD  lib-cstruct
 LOAD  lib-cwinapi
+LOAD  lib-datetime
 FAIL  lib-dialog             fun/lib/lib-dialog.fun:59: getapi: cannot load library "user
 LOAD  lib-dyns
 LOAD  lib-eval
@@ -94,4 +95,4 @@ LOAD  tls
 LOAD  toml
 LOAD  uuid
 
-loaded=89 failed=6
+loaded=90 failed=6

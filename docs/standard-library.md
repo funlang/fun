@@ -43,7 +43,7 @@ to get wrong. For syntax and language semantics, see the
 - **Utility**: `uuid`, `lib-utils`, `lib-param`
 - **Collections / algorithms**: `lib-set`, `lib-tree`, `lib-stack`, `lib-dyns`, `lib-math`, `lib-bnf`
 - **Text**: `lib-string`, `lib-regex`, `lib-match`, `lib-unicode`
-- **System / IO**: `lib-file`, `lib-os`, `lib-host`, `lib-path`, `lib-stream`, `lib-input`, `lib-zlib`, `lib-sse-compress`, `env`, `cli`, `fs`, `io`, `process`, `logging`, `runtime`, `cron`, `lib-time`, `lib-cmdline`, `lib-proc`
+- **System / IO**: `lib-file`, `lib-os`, `lib-host`, `lib-path`, `lib-stream`, `lib-input`, `lib-zlib`, `lib-sse-compress`, `env`, `cli`, `fs`, `io`, `process`, `logging`, `runtime`, `cron`, `lib-time`, `lib-datetime`, `lib-cmdline`, `lib-proc`
 - **Network**: `lib-winsock`, `lib-netif`, `lib-icmp`, `lib-ajax`, `lib-jsonrpc`, `http-server`, `http-client`, `http-auth`, `http-bearer`, `http-cors`, `http-multipart`, `http-session`, `jwt`, `lib-mcp`
 - **Databases**: `lib-orm`, `lib-orm-pro`, `lib-orm-gen`, `lib-orm-rpc`, `lib-orm-cte`, `lib-ado`, `lib-ado-schema`
 - **Native / low-level**: `lib-winapi`, `lib-winole`, `lib-registry`, `lib-cwinapi`, `lib-cstruct`, `lib-tcc` (C compile), `lib-jit`, `lib-asm`, `lib-asm-pro`, `lib-asm-a64`, `lib-eval`
@@ -154,12 +154,12 @@ UUID7(1700000000123);        // version 7, stamped with a specific millisecond
 
 `lib-time` keeps the historical built-ins (`0.time()` for the time of day,
 `1.time()` for date and time, `.format()` with Delphi tokens, and `.toTime()`
-for `YYYY-MM-DD[ HH:MM:SS]`) and adds an offset-aware `datetime` object. Its
-canonical value is Unix milliseconds in UTC, which avoids the ambiguity of a
-local `TDateTime`.
+for `YYYY-MM-DD[ HH:MM:SS]`). The separate `lib-datetime` module adds an
+offset-aware `datetime` object. Its canonical value is Unix milliseconds in
+UTC, which avoids the ambiguity of a local `TDateTime`.
 
 ```fun
-use 'lib-time.fun';
+use 'lib-datetime.fun';
 
 var t = datetime.parse('2026-12-13T10:00:00+08:00');  // 1797127200000
 datetime.iso(t);                                       // 2026-12-13T02:00:00.000Z

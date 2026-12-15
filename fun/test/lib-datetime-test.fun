@@ -1,7 +1,7 @@
-// Deterministic tests for the datetime helpers in lib-time.fun.
+// Deterministic tests for the datetime helpers in lib-datetime.fun.
 // Only UTC and fixed offsets are asserted; the host's local offset is checked
 // as a range so the snapshot stays stable across time zones.
-use 'fun/lib/lib-time.fun';
+use 'fun/lib/lib-datetime.fun';
 
 fun ok(name, v)
   ?. name & ': ' & v;

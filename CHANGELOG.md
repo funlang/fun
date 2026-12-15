@@ -16,7 +16,8 @@ This project records notable changes in the style of [Keep a Changelog](https://
   `zoneOffsetSeconds` exposes TZif's second-precision offsets. TZif versions
   1 through 4 (RFC 9636) are accepted; leap-second records are ignored.
 
-- `lib-time` gains a `datetime` object with UTC and offset-aware values.
+- `lib-datetime` gains a `datetime` object with UTC and offset-aware values.
+  `lib-time` is unchanged and keeps only its original built-ins and helpers.
   `datetime.parse` accepts ISO 8601 / RFC 3339 dates, fractional seconds and
   `Z` / `+08:00` / `-0530` offsets; `datetime.format` supports the usual
   Delphi tokens plus `zzz` (milliseconds) and `ooo` (offset); `iso`, `add`,

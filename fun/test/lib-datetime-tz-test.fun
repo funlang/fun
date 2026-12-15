@@ -1,4 +1,4 @@
-// Differential test for named zones in lib-time.
+// Differential test for named zones in lib-datetime.
 //
 // The language does not ship tzdata. This test therefore compares our TZif
 // parser with the host's own libc localtime_r for the same zone and instant,
@@ -6,10 +6,10 @@
 // Inputs the system cannot provide (malformed files) are generated at run
 // time in a temporary directory.
 //
-// Run: fun/funcmd fun/test/lib-time-tz-test.fun
+// Run: fun/funcmd fun/test/lib-datetime-tz-test.fun
 // The shared regression list runs this as a smoke test because the output
 // depends on which zones the host ships.
-use 'fun/lib/lib-time.fun';
+use 'fun/lib/lib-datetime.fun';
 use 'fun/lib/lib-host.fun';
 use 'fun/lib/lib-utils.fun';
 use 'fun/lib/uuid.fun';
