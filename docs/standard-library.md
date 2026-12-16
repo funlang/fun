@@ -163,7 +163,7 @@ use 'lib-datetime.fun';
 
 var t = datetime.parse('2026-12-13T10:00:00+08:00');  // 1797127200000
 datetime.iso(t);                                       // 2026-12-13T02:00:00.000Z
-datetime.format(t, 'yyyy-MM-dd hh:nn:ss', [zone: '+08:00']);
+datetime.format(t, 'yyyy-MM-dd hh:nn:ss', [timezone: '+08:00']);
                                                        // 2026-12-13 10:00:00
 datetime.parse('2026-07-01T12:00:00+08:00[Asia/Shanghai]');
 datetime.parse('2026-03-08T02:30:00[America/New_York]');
@@ -172,12 +172,12 @@ datetime.add(t, [days: 1, hours: 2]);
 datetime.diff(t, 0, 'days');
 ```
 
-- `datetime.parse(s, [zone: ..., disambiguation: ..., offset: ...])` accepts
+- `datetime.parse(s, [timezone: ..., disambiguation: ..., offset: ...])` accepts
   RFC 3339 and RFC 9557 (IXDTF) dates and times, optional fractional seconds,
   `Z` / `+08:00` / `-0530` offsets, and a zone suffix such as
   `2026-07-01T12:00:00+08:00[Asia/Shanghai]`. Unknown elective suffix tags are
   ignored; unknown critical tags are rejected.
-- A wall time without an offset is interpreted in `zone` (or `local: true`).
+- A wall time without an offset is interpreted in `timezone` (or `local: true`).
   Without either it is UTC. `disambiguation` is `compatible` by default:
   an overlap picks the earlier instant and a gap shifts forward, matching
   RFC 5545 section 3.3.5 and Temporal. `earlier`, `later` and `reject` are
@@ -186,19 +186,19 @@ datetime.diff(t, 0, 'days');
   (the default) requires them to agree, `prefer` falls back to the zone,
   `ignore` uses the zone, and `use` keeps the numeric offset. `Z[zone]`
   always fixes the instant, as RFC 9557 specifies.
-- `datetime.format(ms, pattern, [zone: ...])` supports `yyyy`, `yy`, `mm`,
+- `datetime.format(ms, pattern, [timezone: ...])` supports `yyyy`, `yy`, `mm`,
   `dd`, `hh`, `nn`, `ss`, `zzz` (milliseconds) and `ooo` (offset like
   `+08:00`). Zones are `utc`, `local`, a fixed offset, or an IANA name such as
   `Asia/Shanghai`.
-- `datetime.iso(ms, [zone: ...])` emits RFC 3339 for minute-precision
+- `datetime.iso(ms, [timezone: ...])` emits RFC 3339 for minute-precision
   offsets, using `Z` for UTC. Historical sub-minute offsets use the ISO 8601
   seconds form, for example `-00:44:30`.
-- `datetime.fromParts(y, mo, d, h, mi, s, ms, [zone: ..., disambiguation: ...])`
+- `datetime.fromParts(y, mo, d, h, mi, s, ms, [timezone: ..., disambiguation: ...])`
   resolves fields directly without building a string.
 - `datetime.add` accepts `years`, `months`, `weeks`, `days`, `hours`,
   `minutes` and `seconds`; month and year additions clamp to the last day of
   the target month. Calendar units are applied to the wall time and resolved
-  in `zone`, while hours, minutes and seconds are exact durations added after
+  in `timezone`, while hours, minutes and seconds are exact durations added after
   that resolution. This matches `java.time` and Temporal.
   `datetime.diff` accepts `ms`, `seconds`, `minutes`, `hours` and `days`.
 - `datetime.now()` returns Unix milliseconds from the host wall clock.
@@ -226,12 +226,14 @@ single-threaded model:
 
 ```fun
 use 'cron.fun';
-var s = CronScheduler([onError: (job, err) {
+var s = CronScheduler([timezone: 'Asia/Shanghai', onError: (job, err) {
   logger.error('cron job failed', [job: job['id'], error: err]);
 }]);
-var daily = s.addJob('0 3 * * *', cleanup);          // 5-field Vixie/POSIX
+var daily = s.addJob('0 3 * * *', cleanup);          // 03:00 Asia/Shanghai
+var weekday = s.addJob('0 9 * * 1-5', report,
+                       [timezone: 'America/New_York']); // per-job override
 var every30s = s.addJob('0-30 * * * * *', cleanup, [withSeconds: true]);
-s.every('1s', refresh);
+s.every('1s', refresh);                              // elapsed, ignores zones
 s.removeJob(daily);
 s.run();                                             // or s.tick() in a loop
 ```
@@ -239,11 +241,28 @@ s.run();                                             // or s.tick() in a loop
 - One scheduler per daemon; ids start at 1 and are never reused. `addJob`
   accepts ranges, lists, steps and `@hourly`/`@daily`; Quartz/AWS extensions
   (`?`, `L`, `W`, `#`, year) are rejected.
+- Time zones: `CronScheduler([timezone: ...])` sets the default for new jobs and
+  `addJob(..., [timezone: ...])` overrides it. Precedence is the job option, the
+  scheduler default, then the process-local zone. Values are IANA names, `UTC`,
+  `local`, or fixed offsets such as `+08:00`. `jobs()` reports the resolved
+  `timezone` for each cron job, with `local` for the process zone.
+- Cron fields match wall time in the job's zone. A wall time is resolved with
+  the RFC 5545 / Temporal `compatible` rule: a spring-forward gap shifts
+  forward by the gap, and a fall-back overlap uses the earlier instant, so the
+  repeated hour runs once. Scheduling always picks the next instant strictly
+  after "now", so a scheduler started inside a repeated hour still fires the
+  remaining occurrence. Named zones read the host's tzdata on POSIX; Windows
+  supports `UTC`, `local` and fixed offsets only, and its `local` uses the
+  host's current offset.
+- In a container, set `TZ` (and install the tzdata package) to choose the
+  process-local zone. A job without `timezone` follows it, so
+  `TZ=Asia/Shanghai fun app.fun` schedules in Shanghai without per-job options.
+  A Kubernetes CronJob is different: its schedule is evaluated by the
+  controller, so use `.spec.timeZone` there.
 - `run()` sleeps until the nearest job (capped at 1 s) and fires a missed
-  occurrence once. Due times use local wall time; intervals use a monotonic
-  clock. DST transitions are not compensated yet, so a job whose next
-  occurrence spans a change may fire an hour early or late. There is also no
-  per-job timezone override yet.
+  occurrence once. Cron deadlines are absolute instants checked against a
+  monotonic clock, so DST changes no longer shift a job by an hour. `every`
+  intervals remain monotonic elapsed time and ignore the zone.
 - For an `HttpServer` or another poll loop, drive one pass with `tick()` and
   `nextWaitMs(maxMs)` instead of `run()`. Callbacks run synchronously, so a
   slow handler delays the loop; `tick()` is rejected while `run()` is active.

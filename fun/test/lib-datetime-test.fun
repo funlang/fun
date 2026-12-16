@@ -19,11 +19,11 @@ ok('fraction', datetime.parse('1970-01-01T00:00:01.234567Z') = 1234);
 ok('fraction short', datetime.parse('2026-12-13T10:00:00.5Z') = 1797156000500);
 
 ok('format utc', datetime.format(0, 'yyyy-MM-dd hh:nn:ss') = '1970-01-01 00:00:00');
-ok('format east', datetime.format(0, 'yyyy-MM-dd hh:nn:ss', [zone: '+08:00']) = '1970-01-01 08:00:00');
-ok('format west', datetime.format(0, 'yy-mm-dd hh:nn:ss.zzz ooo', [zone: '-05:30']) = '69-12-31 18:30:00.000 -05:30');
+ok('format east', datetime.format(0, 'yyyy-MM-dd hh:nn:ss', [timezone: '+08:00']) = '1970-01-01 08:00:00');
+ok('format west', datetime.format(0, 'yy-mm-dd hh:nn:ss.zzz ooo', [timezone: '-05:30']) = '69-12-31 18:30:00.000 -05:30');
 ok('iso utc', datetime.iso(0) = '1970-01-01T00:00:00.000Z');
-ok('iso east', datetime.iso(0, [zone: '+08:00']) = '1970-01-01T08:00:00.000+08:00');
-ok('iso west', datetime.iso(0, [zone: '-05:30']) = '1969-12-31T18:30:00.000-05:30');
+ok('iso east', datetime.iso(0, [timezone: '+08:00']) = '1970-01-01T08:00:00.000+08:00');
+ok('iso west', datetime.iso(0, [timezone: '-05:30']) = '1969-12-31T18:30:00.000-05:30');
 
 ok('add day', datetime.add(0, [days: 1]) = 86400000);
 ok('add week', datetime.add(0, [weeks: 1]) = 604800000);
@@ -43,22 +43,22 @@ ok('zone seconds east', datetime.zoneOffsetSeconds('+08:00', 0) = 28800);
 ok('zone seconds west', datetime.zoneOffsetSeconds('-05:30', 0) = 0 - 19800);
 
 ok('offset seconds parse', datetime.parse('1970-01-01T00:00:00-00:44:30') = 2670000);
-ok('format offset seconds', datetime.format(0, 'ooo', [zone: '-00:44:30']) = '-00:44:30');
-ok('iso offset seconds', datetime.iso(0, [zone: '-00:44:30']) = '1969-12-31T23:15:30.000-00:44:30');
+ok('format offset seconds', datetime.format(0, 'ooo', [timezone: '-00:44:30']) = '-00:44:30');
+ok('iso offset seconds', datetime.iso(0, [timezone: '-00:44:30']) = '1969-12-31T23:15:30.000-00:44:30');
 
 ok('ixdtf fixed', datetime.parse('2026-12-13T10:00:00+08:00[+08:00]') = 1797127200000);
 ok('ixdtf utc', datetime.parse('2026-12-13T10:00:00[UTC]') = 1797156000000);
 ok('ixdtf z utc', datetime.parse('2026-12-13T10:00:00Z[UTC]') = 1797156000000);
 ok('ixdtf elective tag', datetime.parse('2026-12-13T10:00:00Z[knort=blargel]') = 1797156000000);
 ok('ixdtf critical calendar', datetime.parse('2026-12-13T10:00:00Z[!u-ca=iso8601]') = 1797156000000);
-ok('zone option', datetime.parse('2026-12-13 10:00:00', [zone: '+08:00']) = 1797127200000);
+ok('zone option', datetime.parse('2026-12-13 10:00:00', [timezone: '+08:00']) = 1797127200000);
 
 ok('from parts', datetime.fromParts(1970, 1, 1, 0, 0, 0, 0) = 0);
-ok('from parts zone', datetime.fromParts(1970, 1, 1, 0, 0, 0, 0, [zone: '+08:00']) = 0 - 28800000);
+ok('from parts zone', datetime.fromParts(1970, 1, 1, 0, 0, 0, 0, [timezone: '+08:00']) = 0 - 28800000);
 
 var addBase = datetime.parse('2026-01-01T00:00:00+08:00');
-ok('add exact hour', datetime.add(addBase, [hours: 1, zone: '+08:00']) - addBase = 3600000);
-ok('add exact day', datetime.add(addBase, [days: 1, zone: '+08:00']) - addBase = 86400000);
+ok('add exact hour', datetime.add(addBase, [hours: 1, timezone: '+08:00']) - addBase = 3600000);
+ok('add exact day', datetime.add(addBase, [days: 1, timezone: '+08:00']) - addBase = 86400000);
 
 var offMix = '2026-12-13T10:00:00+08:00[+09:00]';
 ok('offset use', datetime.parse(offMix, [offset: 'use']) = 1797127200000);
@@ -87,7 +87,7 @@ try datetime.parse('2026-12-13T10:00:00[UTC][+08:00]'); except twoZones = true; 
 ok('two zones rejected', twoZones);
 
 var zoneConflict = false;
-try datetime.parse('2026-12-13T10:00:00[UTC]', [zone: '+08:00']); except zoneConflict = true; end try;
+try datetime.parse('2026-12-13T10:00:00[UTC]', [timezone: '+08:00']); except zoneConflict = true; end try;
 ok('zone conflict rejected', zoneConflict);
 
 var localOff = datetime.zoneOffset('local', 0);
@@ -119,5 +119,5 @@ end try;
 ok('named zone or clear error', namedOk);
 
 var badZone = false;
-try datetime.format(0, 'yyyy', [zone: '../bad']); except badZone = true; end try;
+try datetime.format(0, 'yyyy', [timezone: '../bad']); except badZone = true; end try;
 ok('invalid zone rejected', badZone);
