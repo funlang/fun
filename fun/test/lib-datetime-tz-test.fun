@@ -115,13 +115,13 @@ else
 
     // 3. Stable invariants that do not depend on the tzdata release.
     var t = datetime.parse('2026-07-01T00:00:00Z');
-    say('shanghai summer: ' & (datetime.format(t, 'ooo', [zone: 'Asia/Shanghai']) = '+08:00'));
-    say('newyork summer: ' & (datetime.format(t, 'ooo', [zone: 'America/New_York']) = '-04:00'));
+    say('shanghai summer: ' & (datetime.format(t, 'ooo', [timezone: 'Asia/Shanghai']) = '+08:00'));
+    say('newyork summer: ' & (datetime.format(t, 'ooo', [timezone: 'America/New_York']) = '-04:00'));
     var w = datetime.parse('2026-01-15T00:00:00Z');
-    say('newyork winter: ' & (datetime.format(w, 'ooo', [zone: 'America/New_York']) = '-05:00'));
-    var iso = datetime.iso(t, [zone: 'Asia/Shanghai']);
+    say('newyork winter: ' & (datetime.format(w, 'ooo', [timezone: 'America/New_York']) = '-05:00'));
+    var iso = datetime.iso(t, [timezone: 'Asia/Shanghai']);
     say('iso roundtrip: ' & (datetime.parse(iso) = t));
-    var addNy = datetime.add(t, [months: 6, zone: 'America/New_York']);
+    var addNy = datetime.add(t, [months: 6, timezone: 'America/New_York']);
     say('add across dst: ' & (datetime.iso(addNy) = '2026-12-31T01:00:00.000Z'));
 
     // local wall time survives parse -> format outside DST transitions
@@ -129,7 +129,7 @@ else
     var hadTz2 = HostEnvHas('TZ');
     HostEnvSet('TZ', 'America/New_York');
     var wall = datetime.parse('2026-07-01 12:00:00', [local: true]);
-    say('local roundtrip: ' & (datetime.format(wall, 'yyyy-MM-dd hh:nn:ss', [zone: 'local']) = '2026-07-01 12:00:00'));
+    say('local roundtrip: ' & (datetime.format(wall, 'yyyy-MM-dd hh:nn:ss', [timezone: 'local']) = '2026-07-01 12:00:00'));
     if hadTz2 then HostEnvSet('TZ', oldTz2); else HostEnvUnset('TZ'); end if;
 
     // 4. Zone names cannot escape the search roots.
@@ -159,20 +159,20 @@ else
     if not badFile then raise 'truncated tzif was accepted'; end if;
 
     // 6. RFC 5545 / Temporal compatible gap and overlap disambiguation.
-    var gapNy = datetime.parse('2026-03-08 02:30:00', [zone: 'America/New_York']);
+    var gapNy = datetime.parse('2026-03-08 02:30:00', [timezone: 'America/New_York']);
     say('ny gap compatible: ' & (datetime.iso(gapNy) = '2026-03-08T07:30:00.000Z'));
     var gapEarly = datetime.parse('2026-03-08 02:30:00',
-      [zone: 'America/New_York', disambiguation: 'earlier']);
+      [timezone: 'America/New_York', disambiguation: 'earlier']);
     say('ny gap earlier: ' & (datetime.iso(gapEarly) = '2026-03-08T06:30:00.000Z'));
-    var ovNy = datetime.parse('2026-11-01 01:30:00', [zone: 'America/New_York']);
+    var ovNy = datetime.parse('2026-11-01 01:30:00', [timezone: 'America/New_York']);
     say('ny overlap compatible: ' & (datetime.iso(ovNy) = '2026-11-01T05:30:00.000Z'));
     var ovLate = datetime.parse('2026-11-01 01:30:00',
-      [zone: 'America/New_York', disambiguation: 'later']);
+      [timezone: 'America/New_York', disambiguation: 'later']);
     say('ny overlap later: ' & (datetime.iso(ovLate) = '2026-11-01T06:30:00.000Z'));
     var ovReject = false;
     try
       datetime.parse('2026-11-01 01:30:00',
-        [zone: 'America/New_York', disambiguation: 'reject']);
+        [timezone: 'America/New_York', disambiguation: 'reject']);
     except
       ovReject = true;
     end try;
@@ -184,9 +184,9 @@ else
       raise 'DST disambiguation failed';
     end if;
 
-    var gapAkl = datetime.parse('2026-09-27 02:30:00', [zone: 'Pacific/Auckland']);
+    var gapAkl = datetime.parse('2026-09-27 02:30:00', [timezone: 'Pacific/Auckland']);
     say('auckland gap: ' & (datetime.iso(gapAkl) = '2026-09-26T14:30:00.000Z'));
-    var gapLh = datetime.parse('2026-10-04 02:15:00', [zone: 'Australia/Lord_Howe']);
+    var gapLh = datetime.parse('2026-10-04 02:15:00', [timezone: 'Australia/Lord_Howe']);
     say('lord howe gap: ' & (datetime.iso(gapLh) = '2026-10-03T15:45:00.000Z'));
     var oldLocalTz = HostEnvGet('TZ');
     var hadLocalTz = HostEnvHas('TZ');
@@ -202,11 +202,11 @@ else
 
     // Calendar units resolve at the destination, exact units stay exact.
     var addGap = datetime.add(datetime.parse('2026-02-08T02:30:00-05:00'),
-      [months: 1, zone: 'America/New_York']);
+      [months: 1, timezone: 'America/New_York']);
     say('add month into gap: ' & (datetime.iso(addGap) = '2026-03-08T07:30:00.000Z'));
     var addHourBase = datetime.parse('2026-03-08T01:30:00-05:00');
-    var add1 = datetime.add(addHourBase, [hours: 1, zone: 'America/New_York']);
-    var add2 = datetime.add(addHourBase, [hours: 2, zone: 'America/New_York']);
+    var add1 = datetime.add(addHourBase, [hours: 1, timezone: 'America/New_York']);
+    var add2 = datetime.add(addHourBase, [hours: 2, timezone: 'America/New_York']);
     say('add exact hours: ' & (datetime.iso(add1) = '2026-03-08T07:30:00.000Z') &
         ' ' & (datetime.iso(add2) = '2026-03-08T08:30:00.000Z'));
     if datetime.iso(addGap) <> '2026-03-08T07:30:00.000Z' or
@@ -218,14 +218,14 @@ else
     // RFC 9557 suffixes and offset consistency.
     var zParis = datetime.parse('2026-01-15T00:00:00Z[Europe/Paris]');
     say('ixdtf z zone: ' & (datetime.iso(zParis) = '2026-01-15T00:00:00.000Z'));
-    say('ixdtf z offset: ' & (datetime.format(zParis, 'ooo', [zone: 'Europe/Paris']) = '+01:00'));
+    say('ixdtf z offset: ' & (datetime.format(zParis, 'ooo', [timezone: 'Europe/Paris']) = '+01:00'));
     var offReject = false;
     try datetime.parse('2026-07-01T12:00:00+01:00[Europe/Paris]'); except offReject = true; end try;
     say('ixdtf offset reject: ' & offReject);
     var offPrefer = datetime.parse('2026-07-01T12:00:00+01:00[Europe/Paris]', [offset: 'prefer']);
     say('ixdtf offset prefer: ' & (datetime.iso(offPrefer) = '2026-07-01T10:00:00.000Z'));
     if datetime.iso(zParis) <> '2026-01-15T00:00:00.000Z' or
-       datetime.format(zParis, 'ooo', [zone: 'Europe/Paris']) <> '+01:00' or
+       datetime.format(zParis, 'ooo', [timezone: 'Europe/Paris']) <> '+01:00' or
        not offReject or
        datetime.iso(offPrefer) <> '2026-07-01T10:00:00.000Z' then
       raise 'RFC 9557 parse failed';
@@ -236,7 +236,7 @@ else
     if mon mod 60 <> 0 then
       say('monrovia seconds: ' & (mon = 0 - 2670));
       say('monrovia format: ' &
-          (datetime.format(0, 'yyyy-MM-dd hh:nn:ss ooo', [zone: 'Africa/Monrovia']) =
+          (datetime.format(0, 'yyyy-MM-dd hh:nn:ss ooo', [timezone: 'Africa/Monrovia']) =
            '1969-12-31 23:15:30 -00:44:30'));
       if mon <> 0 - 2670 then raise 'sub-minute offset failed'; end if;
     else

@@ -6,8 +6,21 @@ This project records notable changes in the style of [Keep a Changelog](https://
 
 ## [Unreleased]
 
+- `cron` now schedules in time zones. `CronScheduler([timezone: ...])` sets the
+  default for new jobs and `addJob(..., [timezone: ...])` overrides it per job.
+  Precedence is the job option, the scheduler default, then the process-local
+  zone. Cron fields match wall time in the job's zone and resolve through
+  lib-datetime: a spring-forward gap shifts forward, a fall-back overlap uses
+  the earlier instant, and the repeated hour runs once. Scheduling always picks
+  the next instant strictly after now, including when the scheduler starts
+  inside a repeated hour. Deadlines are absolute instants checked against the
+  monotonic clock, so DST no longer shifts a job by an hour. Named zones need
+  host tzdata on POSIX; Windows supports `UTC`, `local` and fixed offsets.
+  `jobs()` reports the resolved `timezone`, and `every` remains a monotonic elapsed
+  interval.
+
 - `datetime.parse` now accepts RFC 9557 (IXDTF) suffixes such as
-  `2026-07-01T12:00:00+08:00[Asia/Shanghai]`, plus `zone` and `offset`
+  `2026-07-01T12:00:00+08:00[Asia/Shanghai]`, plus `timezone` and `offset`
   options. Wall times are resolved with the RFC 5545 / Temporal `compatible`
   rule: an overlap picks the earlier instant and a gap shifts forward, with
   `disambiguation: earlier | later | reject` available. `datetime.fromParts`

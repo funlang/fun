@@ -28,6 +28,29 @@
 // Jobs are scheduled by next occurrence: nextRun(id) returns the next time and
 // run() sleeps until the nearest one (capped at 1s); missed runs fire once.
 //
+// Time zones
+// ----------
+// A scheduler can set a default zone and each job can override it. Named zones
+// need the host's tzdata on POSIX; Windows supports UTC, local and fixed offsets
+// only. The value follows lib-datetime: 'Asia/Shanghai', 'UTC', 'local',
+// '+08:00' or '-0530'.
+//
+//     var s = CronScheduler([timezone: 'Asia/Shanghai']);
+//     s.addJob('0 3 * * *', cleanup);                       // Asia/Shanghai
+//     s.addJob('0 9 * * *', report, [timezone: '+08:00']);  // per-job override
+//
+// Precedence is: addJob timezone option, then the scheduler default, then the
+// process-local zone. An empty option inherits the next level.
+//
+// Cron fields match the wall clock in the job's zone. A wall time is resolved
+// with the RFC 5545 / Temporal "compatible" rule: across a spring-forward gap
+// it shifts forward by the gap, and across a fall-back overlap it uses the
+// earlier instant. Scheduling always picks the next instant strictly after
+// "now", so a scheduler started inside a repeated hour still fires the
+// remaining occurrence, and one wall occurrence never fires twice.
+//
+// `every` is a fixed elapsed interval on the monotonic clock and ignores zones.
+//
 // Create one scheduler per daemon or test; there is no process-global
 // instance. The cron expression is Vixie/POSIX-compatible: 5 fields, names,
 // ranges, lists and steps, plus the usual @hourly/@daily descriptors.
@@ -36,6 +59,7 @@
 // guessed.
 use 'lib-os.fun';
 use 'runtime.fun';
+use 'lib-datetime.fun';
 
 fun _cronTrim(s)
   if s = nil then result = ''; return; end if;
@@ -49,6 +73,27 @@ end fun;
 fun _cronSpace(c)
   result = c = ' ' or c = 9.toChar() or c = 13.toChar() or c = 10.toChar();
 end fun;
+
+// A zone value of nil or '' means "inherit the scheduler default".
+fun _cronZoneName(zone)
+  var z = _cronTrim('' & (zone or ''));
+  if z = '' then result = nil; else result = z; end if;
+end fun
+
+// Fail with a cron-specific message instead of the lower-level tzdata error.
+fun _cronZoneCheck(zone, whenMs)
+  if zone = nil then result = true; return; end if;
+  try
+    datetime.zoneOffsetSeconds(zone, whenMs);
+    result = true;
+  except
+    var msg = '';
+    var e = runtime.lastError();
+    if e <> nil and e['message'] <> nil then msg = '' & e['message']; end if;
+    if msg <> '' then msg = ': ' & msg; end if;
+    raise 'cron: unknown time zone "' & zone & '"' & msg;
+  end try;
+end fun
 
 fun _cronSplit(s)
   result = new [];
@@ -189,6 +234,7 @@ end fun;
 fun _cronParseExpr(expr, withSeconds)
   if expr = nil or ('' & expr) = '' then raise 'cron: empty expression'; end if;
   var text = _cronTrim('' & expr);
+  var raw = text;
   var low = text.lower();
   var mac = false;
   if low = '@hourly' then text = '0 * * * *'; mac = true;
@@ -210,6 +256,7 @@ fun _cronParseExpr(expr, withSeconds)
 
   var j = new [];
   j['withSeconds'] = withSeconds;
+  j['expr'] = raw;
   var off = 0;
   if withSeconds then
     var sec = _cronField(fs[0], 0, 59, nil, 'second', false);
@@ -257,6 +304,60 @@ fun _cronNowMs()
   var p = -2;
   var f = -1;
   result = p.time() div (f.time() div 1000);
+end fun;
+
+// Convert an absolute instant to cron's civil fields in a zone. Localtime is
+// used when zone is nil, matching the pre-zone behavior of _cronNow().
+fun _cronWallFromMs(ms, zone)
+  var z = zone;
+  if z = nil or z = '' then z = 'local'; end if;
+  var o = new [];
+  o['timezone'] = z;
+  var s = datetime.format(ms, 'yyyy-mm-dd hh:nn:ss', o);
+  var n = new [];
+  n['year']   = s.substr(0, 4).toNum();
+  n['month']  = s.substr(5, 2).toNum();
+  n['day']    = s.substr(8, 2).toNum();
+  n['hour']   = s.substr(11, 2).toNum();
+  n['minute'] = s.substr(14, 2).toNum();
+  n['second'] = s.substr(17, 2).toNum();
+  n['dow']    = _cronDow(n['year'], n['month'], n['day']);
+  result = n;
+end fun;
+
+fun _cronInstantFromWall(n, zone, dis)
+  var z = zone;
+  if z = nil or z = '' then z = 'local'; end if;
+  var d = dis;
+  if d = nil or d = '' then d = 'compatible'; end if;
+  var o = new [];
+  o['timezone'] = z;
+  o['disambiguation'] = d;
+  result = datetime.fromParts(n['year'], n['month'], n['day'],
+                              n['hour'], n['minute'], n['second'], 0, o);
+end fun;
+
+// Resolve the first instant for a wall occurrence that is strictly after the
+// reference instant. "compatible" handles a spring gap by shifting forward.
+// If the earlier side of a fall-back overlap has already passed, "later" picks
+// the remaining occurrence. Returning nil means the whole wall time is past.
+fun _cronResolveAfter(n, zone, afterMs)
+  var at = _cronInstantFromWall(n, zone, 'compatible');
+  if at > afterMs then result = at; return; end if;
+  at = _cronInstantFromWall(n, zone, 'later');
+  if at > afterMs then result = at; return; end if;
+  result = nil;
+end fun;
+
+// Current time as Unix milliseconds. Tests can override the clock map's
+// 'instant' entry; otherwise it is derived from the clock's wall fields, which
+// keeps the existing wall+mono test seam coherent.
+fun _cronNowInstant(c, wall)
+  if c <> nil and c['instant'] <> nil then result = c['instant'](); return; end if;
+  if wall = nil then
+    if c <> nil then wall = c['wall'](); else wall = _cronNow(); end if;
+  end if;
+  result = _cronInstantFromWall(wall, nil, 'compatible');
 end fun;
 
 fun _cronMatch(j, n)
@@ -459,6 +560,7 @@ fun _cronJobView(j)
   if j['kind'] = 'cron' then
     item['expr'] = j['expr'];
     item['withSeconds'] = j['withSeconds'];
+    if j['timezone'] = nil then item['timezone'] = 'local'; else item['timezone'] = j['timezone']; end if;
   else
     item['intervalMs'] = j['intervalMs'];
   end if;
@@ -483,20 +585,29 @@ class CronScheduler(opts)
   var _deadHeap = 0;
   var _deadJobs = 0;
   var _inTick = false;
-  var _lastWall = nil;
+  var _lastInstant = nil;
   var _lastMono = 0;
   var _clock = nil;
+  var _timezone = nil;
 
-  if opts <> nil and opts.@has('onError') then
-    _onError = opts['onError'];
+  if opts <> nil then
+    if opts.@has('onError') then
+      _onError = opts['onError'];
+    end if;
+    if opts.@has('timezone') then
+      _timezone = _cronZoneName(opts['timezone']);
+    end if;
   end if;
+  if _timezone <> nil then _cronZoneCheck(_timezone, datetime.now()); end if;
 
-  // Internal test seam: wall/mono/time/sleep. Not a public constructor option.
+  // Internal test seam: wall/mono/instant/time/sleep. Not a public constructor
+  // option. 'instant' is Unix milliseconds and keeps zone tests deterministic.
   fun _clk()
     if _clock = nil then
       _clock = new [];
       _clock['wall'] = () { result = _cronNow(); };
       _clock['mono'] = () { result = _cronNowMs(); };
+      _clock['instant'] = () { result = datetime.now(); };
       _clock['time'] = () { result = 1.time(); };
       _clock['sleep'] = (ms) { sleep(ms); };
     end if;
@@ -623,16 +734,38 @@ class CronScheduler(opts)
     end if;
     var j = _cronParseExpr(expr, ws);
     var c = this._clk();
+    var nowInstant = _cronNowInstant(c);
+    var z = _timezone;
+    if opts <> nil and opts.type() <> 11 and opts.@has('timezone') then
+      var oz = _cronZoneName(opts['timezone']);
+      if oz <> nil then z = oz; end if;
+    end if;
+    if z <> nil then _cronZoneCheck(z, nowInstant); end if;
     var n = c['wall']();
+    if z <> nil then n = _cronWallFromMs(nowInstant, z); end if;
     var nx = _cronNext(j, n);
     if nx = nil then raise 'cron: no occurrence in the next 8 years'; end if;
+    var nxAt = _cronResolveAfter(nx, z, nowInstant);
+    var guard = 0;
+    var more = true;
+    while more and nxAt = nil and guard < 1000 do
+      nx = _cronNext(j, nx);
+      if nx = nil then
+        more = false;
+      else
+        nxAt = _cronResolveAfter(nx, z, nowInstant);
+        guard += 1;
+      end if;
+    end do;
+    if nxAt = nil then raise 'cron: no occurrence in the next 8 years'; end if;
     j['id'] = _nextId;
     _nextId += 1;
     j['kind'] = 'cron';
-    j['expr'] = _cronTrim('' & expr);
+    j['timezone'] = z;
     j['fn'] = fn;
     j['nextWall'] = nx;
-    j['nextMs'] = c['mono']() + _cronDiffSec(n, nx) * 1000;
+    j['nextAt'] = nxAt;
+    j['nextMs'] = c['mono']() + (nxAt - nowInstant);
     j['removed'] = false;
     j['errors'] = 0;
     j['lastRunAt'] = nil;
@@ -671,7 +804,7 @@ class CronScheduler(opts)
     _running = true;
     _stopped = false;
     var c = this._clk();
-    _lastWall = nil;
+    _lastInstant = nil;
     _lastMono = 0;
     try
       while not _stopped do
@@ -690,18 +823,19 @@ class CronScheduler(opts)
   fun _pass(c)
     var n = c['wall']();
     var nowMs = c['mono']();
-    if _lastWall = nil then
-      this._rebaseCron(n, nowMs);
+    var nowInstant = _cronNowInstant(c, n);
+    if _lastInstant = nil then
+      this._rebaseCron(nowInstant, nowMs);
     else
-      var wallD = _cronDiffSec(_lastWall, n);
-      var monoD = (nowMs - _lastMono) / 1000;
-      if wallD - monoD > 2 or monoD - wallD > 2 then
-        this._rebaseCron(n, nowMs);
+      var instD = nowInstant - _lastInstant;
+      var monoD = nowMs - _lastMono;
+      if instD - monoD > 2000 or monoD - instD > 2000 then
+        this._rebaseCron(nowInstant, nowMs);
       end if;
     end if;
-    _lastWall = n;
+    _lastInstant = nowInstant;
     _lastMono = nowMs;
-    result = this._tick(n, nowMs);
+    result = this._tick(n, nowMs, nowInstant);
   end fun;
 
   fun tick()
@@ -761,10 +895,10 @@ class CronScheduler(opts)
     end do;
   end fun;
 
-  fun _rebaseCron(n, nowMs)
+  fun _rebaseCron(nowInstant, nowMs)
     for j in _jobs do
-      if j['kind'] = 'cron' and j['nextWall'] <> nil and not j['removed'] then
-        var d = _cronDiffSec(n, j['nextWall']) * 1000;
+      if j['kind'] = 'cron' and j['nextAt'] <> nil and not j['removed'] then
+        var d = j['nextAt'] - nowInstant;
         if d < 0 then d = 0; end if;
         j['nextMs'] = nowMs + d;
       end if;
@@ -806,10 +940,19 @@ class CronScheduler(opts)
     if j = nil then result = nil; return; end if;
     var c = this._clk();
     if j['kind'] = 'cron' then
+      var nowInstant = _cronNowInstant(c);
       var n = c['wall']();
+      if j['timezone'] <> nil then n = _cronWallFromMs(nowInstant, j['timezone']); end if;
       var nx = _cronNext(j, n);
-      if nx = nil then result = nil; return; end if;
-      result = c['time']() + _cronDiffSec(n, nx) / 86400;
+      var nxAt = nil;
+      var guard = 0;
+      while nx <> nil and nxAt = nil and guard < 1000 do
+        nxAt = _cronResolveAfter(nx, j['timezone'], nowInstant);
+        if nxAt = nil then nx = _cronNext(j, nx); end if;
+        guard += 1;
+      end do;
+      if nxAt = nil then result = nil; return; end if;
+      result = c['time']() + (nxAt - nowInstant) / 86400000;
     else
       var nowMs = c['mono']();
       var nextAt = j['nextMs'];
@@ -860,8 +1003,11 @@ class CronScheduler(opts)
     end try;
   end fun;
 
-  fun _tick(n, nowMs)
+  fun _tick(n, nowMs, nowInstant)
     if _stopped then result = 0; return; end if;
+    if nowInstant = nil then
+      nowInstant = _cronInstantFromWall(n, nil, 'compatible');
+    end if;
     _inTick = true;
     var c = this._clk();
     var fired = 0;
@@ -886,23 +1032,33 @@ class CronScheduler(opts)
       var j = batch[i];
       if not j['removed'] then
         if j['kind'] = 'cron' then
-          if j['nextWall'] <> nil and _cronDiffSec(j['nextWall'], n) >= 0 then
+          if j['nextAt'] <> nil and j['nextAt'] <= nowInstant then
             fired += 1;
             this._invoke(j);
             if not j['removed'] then
-              var after = c['wall']();
-              var nx = _cronNext(j, after);
-              if nx = nil then
+              var afterInstant = _cronNowInstant(c);
+              var afterWall = _cronWallFromMs(afterInstant, j['timezone']);
+              var nx = _cronNext(j, afterWall);
+              var nxAt = nil;
+              var guard = 0;
+              while nx <> nil and nxAt = nil and guard < 1000 do
+                nxAt = _cronResolveAfter(nx, j['timezone'], afterInstant);
+                if nxAt = nil then nx = _cronNext(j, nx); end if;
+                guard += 1;
+              end do;
+              if nxAt = nil then
                 this.removeJob(j['id']);
               else
                 j['nextWall'] = nx;
-                j['nextMs'] = c['mono']() + _cronDiffSec(after, nx) * 1000;
+                j['nextAt'] = nxAt;
+                j['nextMs'] = c['mono']() + (nxAt - afterInstant);
                 this._heapPush(j);
               end if;
             end if;
           else
-            // Clock moved backward: the wall-clock trigger has not arrived yet.
-            var d = _cronDiffSec(n, j['nextWall']) * 1000;
+            // Clock moved backward: the absolute trigger has not arrived yet.
+            var d = 0;
+            if j['nextAt'] <> nil then d = j['nextAt'] - nowInstant; end if;
             if d < 0 then d = 0; end if;
             j['nextMs'] = nowMs + d;
             this._heapPush(j);

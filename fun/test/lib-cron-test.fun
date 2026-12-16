@@ -43,7 +43,10 @@ end fun;
 fun makeDue(s, id, n, nowMs)
   for j in s._jobs do
     if j['id'] = id then
-      if j['kind'] = 'cron' then j['nextWall'] = n; end if;
+      if j['kind'] = 'cron' then
+        j['nextWall'] = n;
+        j['nextAt'] = _cronInstantFromWall(n, j['timezone'], 'compatible');
+      end if;
       j['nextMs'] = nowMs;
       s._heapify();
       return;
@@ -54,7 +57,10 @@ end fun;
 fun makeWait(s, id, n, nextMs)
   for j in s._jobs do
     if j['id'] = id then
-      if j['kind'] = 'cron' then j['nextWall'] = n; end if;
+      if j['kind'] = 'cron' then
+        j['nextWall'] = n;
+        j['nextAt'] = _cronInstantFromWall(n, j['timezone'], 'compatible');
+      end if;
       j['nextMs'] = nextMs;
       s._heapify();
       return;
@@ -67,10 +73,15 @@ fun fakeClock(st)
   var c = new [];
   c['wall'] = () { result = st['wall']; };
   c['mono'] = () { result = st['mono']; };
+  c['instant'] = () {
+    if st['instant'] <> nil then result = st['instant'];
+    else result = _cronInstantFromWall(st['wall'], nil, 'compatible'); end if;
+  };
   c['time'] = () { result = st['time']; };
   c['sleep'] = (ms) {
     st['mono'] += ms;
     st['time'] += ms / 86400000;
+    if st['instant'] <> nil then st['instant'] += ms; end if;
   };
   result = c;
 end fun;
@@ -398,10 +409,10 @@ lazy.removeJob(l1);
 ?. lazy._nextWait(0) = 1000;
 ?. lazy.jobs().@count() = 1;
 
-var rb = CronScheduler();
+var rb = CronScheduler([timezone: 'UTC']);
 var rbId = rb.addJob('0 3 * * *', () {});
 makeWait(rb, rbId, at(2026, 11, 12, 3, 0, 0), 999999);
-rb._rebaseCron(at(2026, 11, 12, 2, 0, 0), 1000);
+rb._rebaseCron(_cronInstantFromWall(at(2026, 11, 12, 2, 0, 0), 'UTC', 'compatible'), 1000);
 ?. rb._heapPeek()['nextMs'] = 1000 + 3600 * 1000;
 
 var miss = CronScheduler();
@@ -439,9 +450,10 @@ for j in bulk.jobs() do bulk.removeJob(j['id']); end do;
 var nm = CronScheduler();
 var nmId = nm.addJob('0 0 29 2 *', () {});
 var nmJob = nm._byId['id:' & nmId];
-var nmD = (nmJob['nextMs'] - _cronNowMs()) div 1000;
-var nmW = _cronDiffSec(_cronNow(), nmJob['nextWall']);
-?. nmD >= nmW - 2 and nmD <= nmW + 2;
+var nmNow = _cronNowInstant(nm._clk());
+var nmD = nmJob['nextMs'] - _cronNowMs();
+var nmW = nmJob['nextAt'] - nmNow;
+?. nmD >= nmW - 2000 and nmD <= nmW + 2000;
 
 var cb = CronScheduler();
 var cbHits = 0;
@@ -475,8 +487,8 @@ lz.removeJob(lz1);
 
 var nv = CronScheduler();
 var nvId = nv.addJob('0 0 29 2 *', () {});
-var nvNow = _cronNow();
-var nvExp = 1.time() + _cronDiffSec(nvNow, _cronNext(nv._byId['id:' & nvId], nvNow)) / 86400;
+var nvNow = _cronNowInstant(nv._clk());
+var nvExp = 1.time() + (nv._byId['id:' & nvId]['nextAt'] - nvNow) / 86400000;
 var nvDiff = (nv.nextRun(nvId) * 1 - nvExp * 1) * 86400;
 ?. nvDiff > -3 and nvDiff < 3;
 
@@ -1044,3 +1056,104 @@ makeDue(statB, statBB, at(2026, 11, 12, 0, 0, 0), 0);
 var statBViews = statB.jobs();
 ?. statBViews[0]['stats']['lastRunAt'] <> nil;
 ?. statBViews[1]['stats']['lastRunAt'].type() = 0;
+
+// --- time zones ----------------------------------------------------------
+var tzAvail = false;
+if not IsWindows() then
+  try
+    datetime.zoneOffsetSeconds('America/New_York', 0);
+    tzAvail = true;
+  except
+  end try;
+end if;
+
+// Fixed offsets need no tzdata and pin the wall-to-instant plumbing.
+var tzSt = new [wall: at(2026, 1, 1, 0, 0, 0), mono: 0, time: 5000.0, instant: 1767225600000];
+var tz = CronScheduler([timezone: '+08:00']);
+tz._clock = fakeClock(tzSt);
+var tzId = tz.addJob('0 9 * * *', () {});
+var tzJob = tz._byId['id:' & tzId];
+?. tzJob['timezone'] = '+08:00';
+?. tzJob['nextAt'] = 1767229200000;
+?. tzJob['nextMs'] = 3600000;
+?. tz.jobs()[0]['timezone'] = '+08:00';
+var tzDiff = (tz.nextRun(tzId) * 1 - 5000.0) * 86400;
+?. tzDiff > 3599.9 and tzDiff < 3600.1;
+
+// A per-job zone overrides the scheduler default.
+var ovId = tz.addJob('0 9 * * *', () {}, [timezone: 'UTC']);
+var ovJob = tz._byId['id:' & ovId];
+?. ovJob['timezone'] = 'UTC';
+?. ovJob['nextAt'] = 1767258000000;
+?. ovJob['nextMs'] = 32400000;
+
+// withSeconds composes with a zone.
+var tzSecId = tz.addJob('30 0 9 * * *', () {}, [withSeconds: true]);
+?. tz._byId['id:' & tzSecId]['nextAt'] = 1767229230000;
+
+?. raises(((){ tz.addJob('0 9 * * *', () {}, [timezone: 'Nowhere/Zone']); }));
+?. raises(((){ CronScheduler([timezone: 'Nowhere/Zone']); }));
+?. errorText(((){ tz.addJob('0 9 * * *', () {}, [timezone: 'Nowhere/Zone']); })).subpos('unknown time zone') >= 0;
+
+// A scheduler without a zone keeps the process-local default.
+var tzPlain = CronScheduler();
+tzPlain._clock = fakeClock(new [wall: at(2026, 1, 1, 0, 0, 0), mono: 0, time: 5000.0, instant: 1767225600000]);
+tzPlain.addJob('0 9 * * *', () {});
+?. tzPlain.jobs()[0]['timezone'] = 'local';
+
+// Zones do not change every(): it remains a monotonic elapsed interval.
+var evz = CronScheduler([timezone: '+08:00']);
+evz._clock = fakeClock(new [wall: at(2026, 1, 1, 0, 0, 0), mono: 0, time: 5000.0, instant: 1767225600000]);
+var evzId = evz.every('1h', () {});
+?. evz._byId['id:' & evzId]['nextMs'] = 3600000;
+
+// Named-zone DST behavior, guarded so Windows keeps the same snapshot.
+var gapOk = true;
+if tzAvail then
+  var gapSt = new [wall: at(2026, 3, 8, 1, 0, 0), mono: 0, time: 5000.0, instant: 1772949600000];
+  var gap = CronScheduler([timezone: 'America/New_York']);
+  gap._clock = fakeClock(gapSt);
+  var gapHits = 0;
+  var gapId = gap.addJob('30 2 * * *', () { gapHits += 1; });
+  var gapJob = gap._byId['id:' & gapId];
+  // 02:30 does not exist; compatible shifts forward to 03:30 EDT (07:30Z).
+  gapOk = gapOk and gapJob['nextAt'] = 1772955000000;
+  makeDue(gap, gapId, gapJob['nextWall'], 0);
+  gapSt['instant'] = 1772955000000;
+  gapSt['mono'] = 5400000;
+  gapOk = gapOk and gap._tick(gapSt['wall'], gapSt['mono'], gapSt['instant']) = 1;
+  gapOk = gapOk and gapHits = 1;
+  gapOk = gapOk and gapJob['nextAt'] = 1773037800000;
+  // A scheduler started after the gap skips the past shifted occurrence.
+  var gap2St = new [wall: at(2026, 3, 8, 4, 0, 0), mono: 0, time: 5000.0, instant: 1772956800000];
+  var gap2 = CronScheduler([timezone: 'America/New_York']);
+  gap2._clock = fakeClock(gap2St);
+  var gap2Id = gap2.addJob('30 2 * * *', () {});
+  gapOk = gapOk and gap2._byId['id:' & gap2Id]['nextAt'] = 1773037800000;
+end if;
+?. gapOk;
+
+var ovOk = true;
+if tzAvail then
+  var ovSt = new [wall: at(2026, 11, 1, 1, 0, 0), mono: 0, time: 5000.0, instant: 1793509200000];
+  var ov = CronScheduler([timezone: 'America/New_York']);
+  ov._clock = fakeClock(ovSt);
+  var ovHits = 0;
+  var ovId2 = ov.addJob('30 1 * * *', () { ovHits += 1; });
+  var ovJob2 = ov._byId['id:' & ovId2];
+  // The earlier 01:30 EDT is chosen; the repeated hour does not fire twice.
+  ovOk = ovOk and ovJob2['nextAt'] = 1793511000000;
+  makeDue(ov, ovId2, ovJob2['nextWall'], 0);
+  ovSt['instant'] = 1793511000000;
+  ovSt['mono'] = 1800000;
+  ovOk = ovOk and ov._tick(ovSt['wall'], ovSt['mono'], ovSt['instant']) = 1;
+  ovOk = ovOk and ovHits = 1;
+  ovOk = ovOk and ovJob2['nextAt'] = 1793601000000;
+  // Started inside the repeated hour, it still fires the remaining 01:30 EST.
+  var ov2St = new [wall: at(2026, 11, 1, 1, 10, 0), mono: 0, time: 5000.0, instant: 1793513400000];
+  var ov2 = CronScheduler([timezone: 'America/New_York']);
+  ov2._clock = fakeClock(ov2St);
+  var ov2Id = ov2.addJob('30 1 * * *', () {});
+  ovOk = ovOk and ov2._byId['id:' & ov2Id]['nextAt'] = 1793514600000;
+end if;
+?. ovOk;

@@ -149,7 +149,7 @@ use 'lib-datetime.fun';
 
 var t = datetime.parse('2026-12-13T10:00:00+08:00');  // 1797127200000
 datetime.iso(t);                                       // 2026-12-13T02:00:00.000Z
-datetime.format(t, 'yyyy-MM-dd hh:nn:ss', [zone: '+08:00']);
+datetime.format(t, 'yyyy-MM-dd hh:nn:ss', [timezone: '+08:00']);
                                                        // 2026-12-13 10:00:00
 datetime.parse('2026-07-01T12:00:00+08:00[Asia/Shanghai]');
 datetime.parse('2026-03-08T02:30:00[America/New_York]');
@@ -158,27 +158,27 @@ datetime.add(t, [days: 1, hours: 2]);
 datetime.diff(t, 0, 'days');
 ```
 
-- `datetime.parse(s, [zone: ..., disambiguation: ..., offset: ...])` 接受
+- `datetime.parse(s, [timezone: ..., disambiguation: ..., offset: ...])` 接受
   RFC 3339 和 RFC 9557（IXDTF）日期时间、可选小数秒、`Z` / `+08:00` /
   `-0530` 偏移，以及 `[Asia/Shanghai]` 这类时区后缀。未知且非 critical 的
   后缀标签会忽略，未知且 critical 的标签会报错。
-- 没有偏移的墙钟时间按 `zone` 解释（也可用 `local: true`）；两者都没有时
+- 没有偏移的墙钟时间按 `timezone` 解释（也可用 `local: true`）；两者都没有时
   仍按 UTC。`disambiguation` 默认是 `compatible`：overlap 取较早的瞬间，
   gap 向后顺移，与 RFC 5545 第 3.3.5 节和 Temporal 一致。也支持
   `earlier`、`later` 和 `reject`。
 - 字符串同时带数字偏移和时区时，`offset: 'reject'`（默认）要求两者一致，
   `prefer` 不一致时退回时区，`ignore` 忽略偏移按时区解释，`use` 保留数字
   偏移。按 RFC 9557，`Z[zone]` 始终直接确定瞬间。
-- `datetime.format(ms, pattern, [zone: ...])` 支持 `yyyy`、`yy`、`mm`、
+- `datetime.format(ms, pattern, [timezone: ...])` 支持 `yyyy`、`yy`、`mm`、
   `dd`、`hh`、`nn`、`ss`、`zzz`（毫秒）和 `ooo`（如 `+08:00` 的偏移）。
   时区可以是 `utc`、`local`、固定偏移，或 `Asia/Shanghai` 这类 IANA 名称。
-- `datetime.iso(ms, [zone: ...])` 对分钟级偏移输出 RFC 3339，UTC 用 `Z`。
+- `datetime.iso(ms, [timezone: ...])` 对分钟级偏移输出 RFC 3339，UTC 用 `Z`。
   历史亚分钟偏移使用 ISO 8601 的秒形式，例如 `-00:44:30`。
-- `datetime.fromParts(y, mo, d, h, mi, s, ms, [zone: ..., disambiguation: ...])`
+- `datetime.fromParts(y, mo, d, h, mi, s, ms, [timezone: ..., disambiguation: ...])`
   可以直接用字段构造，不必先拼字符串。
 - `datetime.add` 接受 `years`、`months`、`weeks`、`days`、`hours`、
   `minutes`、`seconds`；加月和加年会夹到目标月的最后一天。日历单位先作用在
-  墙钟时间上，再在 `zone` 中解析；`hours`、`minutes`、`seconds` 是精确时长，
+  墙钟时间上，再在 `timezone` 中解析；`hours`、`minutes`、`seconds` 是精确时长，
   在解析之后相加。这与 `java.time` 和 Temporal 一致。
   `datetime.diff` 接受 `ms`、`seconds`、`minutes`、`hours`、`days`。
 - `datetime.now()` 返回宿主墙钟的 Unix 毫秒。
@@ -202,12 +202,14 @@ datetime.diff(t, 0, 'days');
 
 ```fun
 use 'cron.fun';
-var s = CronScheduler([onError: (job, err) {
+var s = CronScheduler([timezone: 'Asia/Shanghai', onError: (job, err) {
   logger.error('cron job failed', [job: job['id'], error: err]);
 }]);
-var daily = s.addJob('0 3 * * *', cleanup);          // 5 字段 Vixie/POSIX
+var daily = s.addJob('0 3 * * *', cleanup);          // 上海时间 03:00
+var weekday = s.addJob('0 9 * * 1-5', report,
+                       [timezone: 'America/New_York']); // 按任务覆盖时区
 var every30s = s.addJob('0-30 * * * * *', cleanup, [withSeconds: true]);
-s.every('1s', refresh);
+s.every('1s', refresh);                              // 固定间隔，忽略时区
 s.removeJob(daily);
 s.run();                                             // 或在循环里调用 s.tick()
 ```
@@ -215,9 +217,22 @@ s.run();                                             // 或在循环里调用 s.
 - 每个 daemon 一个调度器；id 从 1 开始且不复用。`addJob` 支持范围、列表、
   步长与 `@hourly`/`@daily`；Quartz/AWS 的 `?`、`L`、`W`、`#` 和年字段
   直接拒绝。
-- `run()` 睡到最近任务（单次上限 1s），错过的周期只补一次。到期用本地墙钟，
-  间隔用单调时钟；暂未补偿 DST 跳变，跨切换的任务可能早/晚一小时，也暂不
-  提供按任务覆盖时区。
+- 时区：`CronScheduler([timezone: ...])` 设置新任务的默认时区，
+  `addJob(..., [timezone: ...])` 按任务覆盖。优先级为：任务选项、调度器默认值、
+  进程本地时区。取值支持 IANA 名称、`UTC`、`local` 以及 `+08:00` 这类固定
+  偏移。`jobs()` 会返回每个 cron 任务解析后的 `timezone`，进程本地时区显示为
+  `local`。
+- cron 字段按任务时区的墙钟匹配。墙钟时间走 RFC 5545 / Temporal 的
+  `compatible` 规则：春季跳变按间隔顺延，秋季重叠取较早的时刻，因此重复的
+  小时只跑一次。调度总是选择严格晚于“现在”的下一个时刻，所以在重复小时
+  中间启动的调度器仍会补上剩下的一次。POSIX 上命名时区读取宿主 tzdata；
+  Windows 只支持 `UTC`、`local` 和固定偏移，其中 `local` 使用宿主当前偏移。
+- 容器里设置 `TZ`（并安装 tzdata）即可改变进程本地时区。没有写 `timezone` 的
+  任务会跟随它，例如 `TZ=Asia/Shanghai fun app.fun` 就按上海时间调度。
+  Kubernetes CronJob 不同：调度由控制器执行，应使用 `.spec.timeZone`。
+- `run()` 睡到最近任务（单次上限 1s），错过的周期只补一次。cron 的到期时间
+  是绝对时刻，只和单调时钟比较，因此 DST 切换不会再让任务早/晚一小时。
+  `every` 仍是单调递增的固定间隔，忽略时区。
 - 要和 `HttpServer` 或其它 poll 循环共用线程，用 `tick()` 和
   `nextWaitMs(maxMs)` 驱动单次 pass。回调同步执行，慢 handler 会拖住循环；
   `run()` 活跃时拒绝 `tick()`。

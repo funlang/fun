@@ -9,11 +9,11 @@
 #
 #   datetime object
 #     datetime.now()                       # Unix milliseconds, UTC
-#     datetime.parse(s, [zone: ..., disambiguation: ..., offset: ...])
+#     datetime.parse(s, [timezone: ..., disambiguation: ..., offset: ...])
 #                                          # RFC 3339 / RFC 9557 -> Unix ms
-#     datetime.format(ms, pattern, [zone: '+08:00' | 'local' | 'utc' | 'Asia/Shanghai'])
-#     datetime.iso(ms, [zone: ...])        # RFC 3339 / ISO 8601 string
-#     datetime.fromParts(y, mo, d, h, mi, s, ms, [zone: ..., disambiguation: ...])
+#     datetime.format(ms, pattern, [timezone: '+08:00' | 'local' | 'utc' | 'Asia/Shanghai'])
+#     datetime.iso(ms, [timezone: ...])        # RFC 3339 / ISO 8601 string
+#     datetime.fromParts(y, mo, d, h, mi, s, ms, [timezone: ..., disambiguation: ...])
 #     datetime.add(ms, [days: 1, hours: 2, months: 1, ...])
 #     datetime.diff(a, b, 'days' | 'hours' | 'minutes' | 'seconds' | 'ms')
 #     datetime.unix(ms) / datetime.fromUnix(sec, ms)
@@ -21,7 +21,7 @@
 #     datetime.zoneOffsetSeconds(...)                                # seconds east
 #
 # parse accepts an RFC 9557 suffix such as 2026-07-01T12:00:00+08:00[Asia/Shanghai].
-# A wall time without an offset is resolved in `zone` with the RFC 5545 / Temporal
+# A wall time without an offset is resolved in `timezone` with the RFC 5545 / Temporal
 # `compatible` default: an overlap picks the earlier instant, a gap shifts forward.
 # Pass disambiguation: 'earlier' | 'later' | 'reject' to override that choice.
 # If the string has both a numeric offset and a zone, offset: 'reject' (default)
@@ -901,13 +901,13 @@ fun _dtParse(s, opts)
   t = sfx.base;
   if t = '' then raise 'datetime.parse: empty timestamp'; end if;
 
-  var optZone = opts.zone;
+  var optZone = opts.timezone;
   if optZone = '' then optZone = nil; end if;
   if optZone = nil and opts.local = true then optZone = 'local'; end if;
   var zone = nil;
   if sfx.zone <> nil then
     if optZone <> nil then
-      raise 'datetime.parse: zone option conflicts with the time zone suffix';
+      raise 'datetime.parse: timezone option conflicts with the time zone suffix';
     end if;
     zone = sfx.zone;
   else
@@ -1045,7 +1045,7 @@ end fun;
 
 fun _dtFormat(ms, pattern, opts)
   opts = opts or [];
-  var z = opts.zone or 'utc';
+  var z = opts.timezone or 'utc';
   var offSec = _dtZoneOffsetSec(z, ms);
   var t = ms + offSec * 1000;
   var days = _dtFloorDiv(t, _dtDayMs);
@@ -1090,15 +1090,15 @@ end fun;
 
 fun _dtIso(ms, opts)
   opts = opts or [];
-  var z = opts.zone or 'utc';
+  var z = opts.timezone or 'utc';
   var offSec = _dtZoneOffsetSec(z, ms);
-  var body = _dtFormat(ms, 'yyyy-MM-ddThh:nn:ss.zzz', [zone: z]);
+  var body = _dtFormat(ms, 'yyyy-MM-ddThh:nn:ss.zzz', [timezone: z]);
   if offSec = 0 then result = body & 'Z'; else result = body & _dtOffsetText(offSec); end if;
 end fun;
 
 fun _dtAdd(ms, opts)
   opts = opts or [];
-  var z = opts.zone or 'utc';
+  var z = opts.timezone or 'utc';
   var offSec = _dtZoneOffsetSec(z, ms);
   var t = ms + offSec * 1000;
   var days = _dtFloorDiv(t, _dtDayMs);
@@ -1136,7 +1136,7 @@ fun _dtFromParts(y, mo, d, h, mi, s, ff, opts)
     raise 'datetime.fromParts: invalid date/time';
   end if;
   var wallMs = (_dtDaysFromCivil(y, mo, d) * 86400 + h * 3600 + mi * 60 + s) * 1000 + ff;
-  var zone = opts.zone;
+  var zone = opts.timezone;
   if zone = nil or zone = '' then
     result = wallMs;
     return;

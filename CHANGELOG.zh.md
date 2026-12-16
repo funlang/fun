@@ -6,8 +6,17 @@
 
 ## [Unreleased]
 
+- `cron` 支持按任务时区调度。`CronScheduler([timezone: ...])` 设置新任务的默认
+  时区，`addJob(..., [timezone: ...])` 按任务覆盖。优先级为：任务选项、调度器
+  默认值、进程本地时区。cron 字段按任务时区的墙钟匹配，并通过 lib-datetime
+  解析：春季 gap 向后顺移，秋季 overlap 取较早的瞬间，重复的小时只跑一次。
+  调度总是选择严格晚于当前时刻的下一个瞬间，包括在重复小时内启动的情况。
+  到期时间是绝对时刻，只和单调时钟比较，DST 不再让任务早/晚一小时。POSIX
+  上命名时区读取宿主 tzdata，Windows 只支持 `UTC`、`local` 和固定偏移。
+  `jobs()` 会返回解析后的 `timezone`，`every` 仍是单调递增的固定间隔。
+
 - `datetime.parse` 现在接受 RFC 9557（IXDTF）后缀，例如
-  `2026-07-01T12:00:00+08:00[Asia/Shanghai]`，并新增 `zone` 和 `offset`
+  `2026-07-01T12:00:00+08:00[Asia/Shanghai]`，并新增 `timezone` 和 `offset`
   选项。墙钟时间按 RFC 5545 / Temporal 的 `compatible` 规则解析：overlap
   取较早的瞬间，gap 向后顺移；也可以用
   `disambiguation: earlier | later | reject`。`datetime.fromParts` 支持用字段
