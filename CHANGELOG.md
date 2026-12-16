@@ -6,6 +6,14 @@ This project records notable changes in the style of [Keep a Changelog](https://
 
 ## [Unreleased]
 
+- `lib-icmp` now works on Linux and macOS through `lib-icmp-unx.fun`:
+  `ping(ip, timeout)` prefers an unprivileged ICMP datagram socket and falls
+  back to a raw socket when that is unavailable. Replies are matched by
+  identifier and sequence and the IPv4 header is stripped, so `Status`, `IP`,
+  `Time`, `Size` and `Data` have the same shape as on Windows. A timeout
+  reports status 11010 (`IP_REQ_TIMED_OUT`); without socket permission the
+  result is empty.
+
 - `cron` now schedules in time zones. `CronScheduler([timezone: ...])` sets the
   default for new jobs and `addJob(..., [timezone: ...])` overrides it per job.
   Precedence is the job option, the scheduler default, then the process-local

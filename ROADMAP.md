@@ -56,7 +56,6 @@
 | D-05 | 数据 | P3 | OPEN | FD/JSON 其余低风险一致性项 | `art/notes/data-format-alignment.md` |
 | P-02 | 平台 | P2 | OPEN | `lib-os` 全量 host 分派器未做 | `art/notes/library-port-plan.md` |
 | P-03 | 平台 | P2 | OPEN | `lib-message`/`lib-async`/`lib-jsasync` 仍依赖消息泵或线程 | `art/notes/linux-capabilities.md` |
-| P-04 | 平台 | P3 | OPEN | `lib-icmp` raw socket 未做，需 root/CAP_NET_RAW | `art/notes/linux-capabilities.md` |
 | P-06 | 平台 | P3 | OPEN | `lib-os` B 档（GetIPs/inotify 等）未做 | `art/notes/linux-capabilities.md` |
 | P-07 | 机器码 | P2 | OPEN | `asm-list` 的 x86-64 表覆盖不全 | `art/notes/arch-machine-code-plan.md` |
 | P-13 | Windows/ARM | P3 | OPEN | win-arm64 因 FPC 生成物在真机 `0xC0000005` 崩溃（#42048/#42091）；已备交叉脚本与 bring-up，待 FPC 修复接回 nightly | `src/prj/fun/make-win-arm64.sh`、`.github/workflows/winarm64.yml` |
@@ -93,6 +92,7 @@
 | Q-02 | `lib-fd`/`lib-bnf` 已知功能项 | DONE | 重名组已修，其余功能项关闭。 |
 | Q-03 | Windows `make-*.bat` 的 `-dRegexx` | DONE | 改为 `-dRegex -dPCRE_WinDLL`。 |
 | Q-05 | safe 模式只接 Linux 构建脚本 | DONE | `SAFE=...` 覆盖 Linux aarch64、macOS 原生/交叉与 win64。 |
+| P-04 | 平台 | DONE | `lib-icmp` Unix 后端：`lib-icmp-unx.fun` 优先用 ICMP DGRAM socket（Linux 无特权 ping group / macOS 无需 root），不可用时回退 RAW socket（需 root/CAP_NET_RAW）；剥离 IPv4 头并按 id/seq 匹配回包，返回与 Windows 版同形的 `Status`/`IP`/`Time`/`Size`/`Data`（超时 11010，开不了 socket 返回空）。macOS 原生与 Linux 实机验证；`lib-icmp-test.fun` 以 smoke 进回归，Windows `--portable` 跳过。 |
 
 ### 5.2 接受 / 不做 (WONTFIX / DEFERRED)
 
