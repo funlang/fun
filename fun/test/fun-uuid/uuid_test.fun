@@ -15,6 +15,17 @@ fun tsOf(u)
   end do;
 end fun;
 
+// The 12-bit rand_a field (counter for clock-generated UUIDv7 values), from
+// hex characters 15..17.
+fun randAOf(u)
+  var s = u.substr(15, 3);
+  var hex = '0123456789abcdef';
+  result = 0;
+  for i = 0 to 2 do
+    result = result * 16 + hex.subpos(s.substr(i, 1));
+  end do;
+end fun;
+
 test('format', {
   var u = UUID();
   assert.equal(u.length(), 36, 'length');
@@ -93,6 +104,62 @@ test('v7 unique in the same millisecond', {
     i += 1;
   end do;
   assert.equal(seen.@count(), 1000);
+});
+
+// RFC 9562 Section 6.2, Method 1: clock-generated values are strictly
+// increasing, and values sharing a timestamp differ in rand_a by exactly one.
+test('v7 monotonic in the same millisecond', {
+  var prev = UUID7();
+  var i = 0;
+  while i < 2000 do
+    var u = UUID7();
+    assert.is_true(prev < u, 'value ' & i & ' sorts after its predecessor');
+    if tsOf(prev) = tsOf(u) then
+      assert.equal(randAOf(u), (randAOf(prev) + 1) mod 4096,
+                   'rand_a increments by one at ' & i);
+    else
+      assert.is_true(tsOf(u) > tsOf(prev), 'timestamp advances at ' & i);
+    end if;
+    prev = u;
+    i += 1;
+  end do;
+});
+
+// Internal state machine: a fresh tick reseeds, a rollover advances the
+// timestamp, and a clock that goes backwards reuses the previous timestamp.
+test('v7 counter rollover', {
+  var st = [ts: 1000, count: 4095];
+  _uuid7Tick(st, 1000, 7);
+  assert.equal(st['ts'], 1001, 'rollover advances the timestamp');
+  assert.equal(st['count'], 7, 'rollover reseeds the counter');
+});
+
+// The top counter bit stays clear, so a fresh millisecond can always produce
+// at least 2048 values before the timestamp has to move ahead.
+test('v7 counter seed guard', {
+  var b = 0.toChar().x(16);
+  b[6] = 255.toChar();
+  b[7] = 255.toChar();
+  assert.equal(_uuid7Seed(b), 2047);
+});
+
+test('v7 clock rollback', {
+  var st = [ts: 2000, count: 5];
+  _uuid7Tick(st, 1000, 9);
+  assert.equal(st['ts'], 2000, 'rollback keeps the previous timestamp');
+  assert.equal(st['count'], 6, 'rollback increments the counter');
+});
+
+test('v7 new tick', {
+  var st = [ts: 100, count: 5];
+  _uuid7Tick(st, 200, 11);
+  assert.equal(st['ts'], 200, 'new timestamp is adopted');
+  assert.equal(st['count'], 11, 'new timestamp reseeds the counter');
+});
+
+test('v7 exhausted timestamp', {
+  var st = [ts: 281474976710655, count: 4095];
+  assert.raises({ _uuid7Tick(st, 281474976710655, 3); }, 'exhausted');
 });
 
 test('v7 bounds', {
