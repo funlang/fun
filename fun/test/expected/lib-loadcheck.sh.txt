@@ -38,7 +38,7 @@ LOAD  lib-fd
 LOAD  lib-file
 LOAD  lib-hmac
 LOAD  lib-host
-FAIL  lib-icmp               fun/lib/lib-icmp.fun:7: getapi: cannot load library "icmp.dl
+LOAD  lib-icmp
 LOAD  lib-input
 LOAD  lib-jit
 LOAD  lib-jsasync

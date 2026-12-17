@@ -6,6 +6,12 @@
 
 ## [Unreleased]
 
+- `lib-icmp` 通过 `lib-icmp-unx.fun` 支持 Linux 与 macOS：`ping(ip, timeout)`
+  优先使用无特权的 ICMP datagram socket，不可用时回退到 raw socket。回包按
+  identifier 与 sequence 匹配并剥离 IPv4 头，`Status`、`IP`、`Time`、`Size`、
+  `Data` 与 Windows 版同形。超时返回状态 11010（`IP_REQ_TIMED_OUT`）；
+  没有 socket 权限时返回空对象。
+
 - `cron` 支持按任务时区调度。`CronScheduler([timezone: ...])` 设置新任务的默认
   时区，`addJob(..., [timezone: ...])` 按任务覆盖。优先级为：任务选项、调度器
   默认值、进程本地时区。cron 字段按任务时区的墙钟匹配，并通过 lib-datetime
