@@ -78,8 +78,10 @@ var log = base & 'run.log';
 var rc = runIn(proj, funcmd & ' test', log);
 var out = loadIf(log);
 var okRun = rc = 0;
-var okPass = has(out, 'PASS (9)');
-var okSum = has(out, '1 file, 9 tests: all passed');
+// The number of tests in fun/test/fun-uuid grows over time, so match the
+// stable parts of the summary instead of a fixed count.
+var okPass = has(out, 'PASS (');
+var okSum = has(out, '1 file, ') and has(out, 'tests: all passed');
 
 ?. 'uuid project runs: ' & okRun;
 ?. 'uuid tests pass: ' & okPass;

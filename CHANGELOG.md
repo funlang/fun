@@ -14,6 +14,16 @@ This project records notable changes in the style of [Keep a Changelog](https://
   reports status 11010 (`IP_REQ_TIMED_OUT`); without socket permission the
   result is empty.
 
+- `UUID7()` now generates monotonic values per RFC 9562 Section 6.2
+  (Method 1): the 12-bit `rand_a` field is a counter seeded from the CSPRNG
+  on each new millisecond and incremented within it, so UUIDs created in the
+  same millisecond sort in creation order. A counter rollover advances the
+  timestamp one millisecond and reseeds; a wall clock that moves backwards
+  reuses the previous timestamp and increments the counter. The state is per
+  interpreter, so workers and processes keep independent counters.
+  `UUID7(unixMs)` still stamps the given timestamp exactly with a random
+  `rand_a`, so pinned or imported values are not rewritten.
+
 - `cron` now schedules in time zones. `CronScheduler([timezone: ...])` sets the
   default for new jobs and `addJob(..., [timezone: ...])` overrides it per job.
   Precedence is the job option, the scheduler default, then the process-local
