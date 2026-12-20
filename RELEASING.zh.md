@@ -85,8 +85,10 @@ GitHub 的定时任务有时不是晚几分钟，而是被排队几个小时：2
   的前一天。午夜后刚提交的代码仍属于同一夜，日期序列不会出现空洞；运行延迟
   也不会写成明天的日期。
 - 版本是当前最新稳定版的下一个 patch，例如
-  `v9.5.5-nightly.20261104`。按 SemVer 它低于 `v9.5.5`。nightly 不修改
-  `version.inc`、README、ROADMAP、CHANGELOG，也不产生任何提交。
+  `v9.5.5-nightly.20261104`。如果 `version.inc` 已预置即将发布的版本
+  （main 上提前提升的 minor 或 major），nightly 改用该版本，例如
+  `v9.6.0-nightly.20261221`，在 SemVer 上低于即将发布的稳定版。nightly
+  不修改 `version.inc`、README、ROADMAP、CHANGELOG，也不产生任何提交。
 - tag 用 `gh release create --target` 打在现有 HEAD 上。同一 commit 重跑会复用
   该 tag。手动运行可以为同一天的新提交追加 `.2`、`.3`；定时运行在当天第一个
   nightly 之后不再发布。

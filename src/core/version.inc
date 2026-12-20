@@ -8,4 +8,4 @@
 // funRelease: curated language version string (README Version line),
 //   default '9.5' (or the explicit second argument).
 funVersion = 20261220;
-funRelease = '9.5.10';
+funRelease = '9.6.0';

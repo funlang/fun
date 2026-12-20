@@ -9,7 +9,7 @@
 
 ## 0. 当前基线
 
-- **版本**：9.5.10，`src/core/version.inc` 的 `funRelease = '9.5.10'`。
+- **版本**：基线 9.5.10；`src/core/version.inc` 已预置下一版本 `funRelease = '9.6.0'`，nightly 按 9.6.0 发布。
 - **回归**：Linux `148/148`（`sh fun/test/run-linux-regression.sh`）。
 - **标准库**：`fun/lib` 共 127 个 `.fun`，96 个候选模块，本机可加载 91 个
   （`sh fun/test/lib-loadcheck.sh`；5 个 FAIL 为 Windows 概念或 macOS 后端）。

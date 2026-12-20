@@ -83,10 +83,16 @@ roadmap_version=$(grep -m1 '基线：Fun ' "$DOC" | sed 's/.*Fun \([0-9][0-9.]*\
 [ -n "$changelog_version" ] || err "cannot read the latest version from CHANGELOG.md"
 [ -n "$roadmap_version" ] || err "cannot read the baseline version from $DOC"
 if [ -n "$version_inc" ] && [ -n "$changelog_version" ] && [ -n "$roadmap_version" ]; then
-  [ "$version_inc" = "$changelog_version" ] || \
-    err "version mismatch: version.inc=$version_inc CHANGELOG=$changelog_version"
-  [ "$version_inc" = "$roadmap_version" ] || \
-    err "version mismatch: version.inc=$version_inc ROADMAP=$roadmap_version"
+  [ "$changelog_version" = "$roadmap_version" ] || \
+    err "version mismatch: CHANGELOG=$changelog_version ROADMAP=$roadmap_version"
+  if [ "$version_inc" != "$changelog_version" ]; then
+    # main may already be preparing the next release (for example 9.6.0
+    # after 9.5.10 so nightly tags follow it). The build version must not be
+    # older than the released baseline.
+    higher=$(printf '%s\n%s\n' "$version_inc" "$changelog_version" | sort -V | tail -1)
+    [ "$higher" = "$version_inc" ] || \
+      err "version mismatch: version.inc=$version_inc CHANGELOG=$changelog_version"
+  fi
 fi
 
 # ------------------------------------------------------- referenced paths

@@ -97,9 +97,11 @@ the `workflow` scope from `GITHUB_TOKEN`/`GH_TOKEN` or
   leaving a hole in the date series, and a delayed run never produces
   tomorrow's date.
 - The version is the next patch after the newest stable version, e.g.
-  `v9.5.5-nightly.20261104`. In SemVer this sorts below `v9.5.5`. Nightly
-  runs never modify `version.inc`, README, ROADMAP or CHANGELOG and never
-  create a commit.
+  `v9.5.5-nightly.20261104`. When `version.inc` already names the upcoming
+  release (a minor or major bump prepared on main), nightly uses that version
+  instead, e.g. `v9.6.0-nightly.20261221`, so it sorts below the upcoming
+  stable tag. Nightly runs never modify `version.inc`, README, ROADMAP or
+  CHANGELOG and never create a commit.
 - The tag is created on the existing HEAD with `gh release create --target`.
   If a run is repeated for the same commit it reuses that tag. Manual runs can
   add `.2`, `.3`, ... for another commit the same day; scheduled runs stop
