@@ -119,8 +119,8 @@ end try;
 ## UUIDs
 
 `uuid` generates RFC 9562 UUIDs from the operating system's CSPRNG. There is no
-seeding, no global state and no userspace fallback: a failed read raises instead
-of silently degrading to a weaker source.
+seeding and no userspace fallback: a failed read raises instead of silently
+degrading to a weaker source.
 
 ```fun
 use 'uuid.fun';
@@ -134,21 +134,26 @@ UUID7(1700000000123);        // version 7, stamped with a specific millisecond
   Unix and `RtlGenRandom` on Windows, falling back to `/dev/urandom` only on a
   libc old enough not to export `getentropy()`.
 - `UUID7([unixMs])` is version 7: the leading 48 bits hold the Unix timestamp
-  in milliseconds, big-endian, so the values are roughly ordered by generation
-  time; the remaining 74 bits are random and come from the same source as
-  `UUID()`. The clock is consulted only when `unixMs` is omitted, by way of
-  `HostUnixMs()` in `lib-host`, so an explicit timestamp never touches the
-  clock; the OS CSPRNG is still required, exactly as for `UUID()`.
+  in milliseconds, big-endian. When the timestamp comes from the clock, the
+  12-bit `rand_a` field is a counter following RFC 9562 Section 6.2 (Method
+  1): it is seeded from the CSPRNG at each new millisecond and incremented
+  within it, so values created in the same millisecond sort in creation
+  order. The state belongs to the interpreter, so workers and processes keep
+  separate counters. A counter holds 4096 values per millisecond; on rollover
+  the timestamp moves one millisecond ahead and the counter reseeds, one of
+  the rollover strategies the RFC allows. If the wall clock moves backwards,
+  the previous timestamp is reused and the counter increments, so later values
+  still sort after earlier ones. The clock is consulted only when `unixMs` is
+  omitted, by way of `HostUnixMs()` in `lib-host`; the OS CSPRNG is still
+  required, exactly as for `UUID()`.
 - `unixMs` must be an integer in `0 .. 2^48 - 1`; anything else raises. Passing
   `0` stamps the UUID with the epoch. An omitted argument is `nil` at runtime
   and cannot be told apart from one, so `UUID7(nil)` is the same call as
   `UUID7()`.
-- The timestamp is whatever the wall clock reports, so a clock adjusted
-  backwards makes later UUIDs sort earlier; UUIDs produced within the same
-  millisecond keep arbitrary relative order: there is no per-millisecond
-  counter, no waiting for the next millisecond and no global state to
-  coordinate across threads or processes. Callers that need strict ordering
-  inside a millisecond should carry their own sequence in `unixMs`.
+- An explicit `unixMs` is stamped exactly as given, with a random `rand_a`,
+  and does not touch the monotonic state. Replaying or importing timestamps
+  therefore never moves the generator clock, but explicit values carry no
+  same-millisecond ordering guarantee.
 
 ## Date and time
 
