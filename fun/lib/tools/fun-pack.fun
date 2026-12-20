@@ -52,6 +52,7 @@
 // The package-model import is resolved against this file's location, so the
 // tool still runs from any working directory.
 use 'fun-package-model.fun';
+use '../lib-zip.fun';
 
 var _bs = 92.toChar();   // a single backslash: '\\' is TWO characters in Fun
 var _facts = 'host'.arg().getJson(fd: true);
@@ -173,6 +174,7 @@ fun addFile(src, zipPath)
   var zp = zipPath;
   var dp = depPayload(src);
   if dp <> '' then zp = dp; end if;
+  if _isWin then zp = zp.replace(_bs, '/'); end if;
   if seen[zp] <> nil then return; end if;
   seen[zp] = true;
   // new [] + field assignment, not a [src: ..] literal: object literals in a
@@ -417,22 +419,7 @@ fun le64(v)
   result = le32(v) & 0.toChar().x(4);   // payloads stay below 4 GiB
 end fun;
 
-var z = '';
-var centrals = '';
-var zipN = 0;
-fun zipAdd(zipPath, data)
-  var nl = zipPath.length();
-  var sz = data.length();
-  var crc = crc32(data);
-  var off = z.length();
-  zipN += 1;
-  z &= le32(0x04034B50) & le16(20) & le16(0) & le16(0) & le16(0) & le16(0) &
-       le32(crc) & le32(sz) & le32(sz) & le16(nl) & le16(0) & zipPath & data;
-  centrals &= le32(0x02014B50) & le16(20) & le16(20) & le16(0) & le16(0) &
-              le16(0) & le16(0) & le32(crc) & le32(sz) & le32(sz) &
-              le16(nl) & le16(0) & le16(0) & le16(0) & le16(0) &
-              le32(0) & le32(off) & zipPath;
-end fun;
+var zip = ZipWriter();
 
 var si = 0;
 while si < PkgResNames.@count() do
@@ -441,27 +428,22 @@ while si < PkgResNames.@count() do
   if seen[sname] <> nil then
     warns.@add("dependency '" & PkgResNames[si] & "' shadows project file " & sname);
   else
-    zipAdd(sname, "use '.funpack/packages/" & PkgResNames[si] & '/' & srel & "';" & 10.toChar());
+    zip.add(sname, "use '.funpack/packages/" & PkgResNames[si] & '/' & srel & "';" & 10.toChar());
   end if;
   si += 1;
 end do;
-zipAdd('.funpack/entry', entry.substr(root.length()));
+zip.add('.funpack/entry', entry.substr(root.length()));
 var zf = 0;
 while zf < files.@count() do
   var data = files[zf].src.load(cp: 0xffff);
   var n = data.length();
   // an earlier build in the same tree: skip, do not nest bundles
   if n < 16 or data.substr(n - 16, 8) <> 'FUNBUNDL' then
-    zipAdd(files[zf].zip, data);
+    zip.add(files[zf].zip, data);
   end if;
   zf += 1;
 end do;
-var cdOff = z.length();
-var cdLen = centrals.length();
-z &= centrals;
-z &= le32(0x06054B50) & le16(0) & le16(0) &
-     le16(zipN) & le16(zipN) &
-     le32(cdLen) & le32(cdOff) & le16(0);
+var z = zip.close();
 
 // --- one file out: runtime + payload + trailer ---------------------------
 outFile.save(0.arg().load(cp: 0xffff), cp: 0xffff);
@@ -513,5 +495,5 @@ while wi < warns.@count() do
   ?. 'warning: ' & warns[wi];
   wi += 1;
 end do;
-?. 'packed ' & zipN & ' files into ' & outFile &
+?. 'packed ' & zip.count() & ' files into ' & outFile &
    ' (' & z.length() & ' bytes payload)';

@@ -6,6 +6,19 @@
 
 ## [Unreleased]
 
+- `lib-zip` 新增公共 zip 容器层：读取中央目录、STORE 与 DEFLATE 条目、
+  CRC32 校验、安全解包、ZIP64 读取，以及 STORE/DEFLATE 写入器。解包拒绝
+  绝对路径、盘符、反斜杠、`.`/`..` 段，目标已存在时默认报错，
+  `overwrite: true` 才会覆盖。`fun-pack` 改用该写入器，默认选项下打包
+  产物保持逐字节不变。
+
+- `lib-tar` 新增 ustar 读写、GNU 长文件名/长链接名记录、pax
+  `path`/`linkpath`、校验和验证、安全解包，以及 Unix 上的符号链接与硬链接
+  创建。`.tar.gz` 用 `gzip(tarBytes)` 加 `TarOpen` 组合。
+
+- `lib-zlib` 新增 `gzip(s)` 与 `gunzip(s)`：`gzip` 写 RFC 1952 封装
+  （windowBits 31），`gunzip` 自动识别 gzip 或 zlib（windowBits 47）。
+
 ## [9.5.10] - 2026-12-20
 
 - `lib-icmp` 通过 `lib-icmp-unx.fun` 支持 Linux 与 macOS：`ping(ip, timeout)`

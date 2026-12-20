@@ -6,6 +6,20 @@ This project records notable changes in the style of [Keep a Changelog](https://
 
 ## [Unreleased]
 
+- `lib-zip` adds a public zip container layer: central-directory reading, STORE
+  and DEFLATE entries, CRC32 verification, safe extraction, ZIP64 reading, and
+  a writer for both stored and deflated entries. Extraction rejects absolute
+  paths, drive letters, backslashes, `.`/`..` segments and existing targets
+  unless `overwrite: true`. `fun-pack` now builds its payload through this
+  writer with the same default options, so packaged output is byte-identical.
+
+- `lib-tar` adds ustar reading and writing, GNU long-name/long-link records,
+  pax `path`/`linkpath`, checksum validation, safe extraction and Unix
+  symlink/hardlink creation. `.tar.gz` is `gzip(tarBytes)` plus `TarOpen`.
+
+- `lib-zlib` gains `gzip(s)` and `gunzip(s)`: `gzip` writes an RFC 1952 wrapper
+  (windowBits 31), while `gunzip` auto-detects gzip or zlib (windowBits 47).
+
 ## [9.5.10] - 2026-12-20
 
 - `lib-icmp` now works on Linux and macOS through `lib-icmp-unx.fun`:

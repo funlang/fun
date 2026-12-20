@@ -69,6 +69,7 @@ LOAD  lib-sse-compress
 LOAD  lib-stack
 LOAD  lib-stream
 LOAD  lib-string
+LOAD  lib-tar
 LOAD  lib-tcc
 LOAD  lib-time
 FAIL  lib-trayicon           fun/lib/lib-trayicon.fun:12: getapi: cannot load library "sh
@@ -85,6 +86,7 @@ LOAD  lib-winsock
 LOAD  lib-worker
 LOAD  lib-xml
 LOAD  lib-yaml
+LOAD  lib-zip
 LOAD  lib-zlib
 LOAD  logging
 LOAD  process
@@ -95,4 +97,4 @@ LOAD  tls
 LOAD  toml
 LOAD  uuid
 
-loaded=91 failed=5
+loaded=93 failed=5
