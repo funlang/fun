@@ -57,6 +57,7 @@ end try;
 // silently writing a regular file.
 if IsWindows() then
   ?. true;
+  ?. true;
 else
   var lout = PathJoin([dir, 'links']);
   ?. t.extract(lout, [links: true]) = 4;
