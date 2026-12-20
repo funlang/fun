@@ -8,7 +8,7 @@
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-VERSION="${FUN_VERSION:-9.5.9}"
+VERSION="${FUN_VERSION:-9.5.10}"
 TARGET="${TARGET:-debian}"
 PLATFORM="${PLATFORM:-linux/$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')}"
 IMAGE="fun:smoke-${TARGET}-$(printf '%s' "$PLATFORM" | tr '/' '-')"

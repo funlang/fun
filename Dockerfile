@@ -5,7 +5,7 @@
 # The release archive is downloaded from GitHub and verified against SHA256SUMS.
 # TARGETARCH maps amd64/arm64 to the archive's x64/arm64 names.
 
-ARG FUN_VERSION=9.5.9
+ARG FUN_VERSION=9.5.10
 
 # fetch: download, verify and trim the release tree
 FROM debian:bookworm-slim AS fetch

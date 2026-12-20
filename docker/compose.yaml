@@ -11,7 +11,7 @@ x-fun: &fun
     context: ..
     dockerfile: Dockerfile
     args:
-      FUN_VERSION: "9.5.9"
+      FUN_VERSION: "9.5.10"
   working_dir: /app
   volumes:
     - ..:/app:ro

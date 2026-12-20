@@ -4,15 +4,15 @@
 > 本文只维护当前基线、优先级、技术债和发版门槛。
 > `art/notes/` 和 `known-issues/` 是维护者本地笔记，不在公开仓库；CI 只校验仓库内路径。
 >
-> 最近更新：2026-12-06
-> 基线：Fun 9.5.9（tag `v9.5.9`）
+> 最近更新：2026-12-20
+> 基线：Fun 9.5.10（tag `v9.5.10`）
 
 ## 0. 当前基线
 
-- **版本**：9.5.9，`src/core/version.inc` 的 `funRelease = '9.5.9'`。
-- **回归**：Linux `145/145`（`sh fun/test/run-linux-regression.sh`）。
-- **标准库**：`fun/lib` 共 125 个 `.fun`，95 个候选模块，本机可加载 89 个
-  （`sh fun/test/lib-loadcheck.sh`；6 个 FAIL 为 Windows 概念、raw socket 或 macOS 后端）。
+- **版本**：9.5.10，`src/core/version.inc` 的 `funRelease = '9.5.10'`。
+- **回归**：Linux `148/148`（`sh fun/test/run-linux-regression.sh`）。
+- **标准库**：`fun/lib` 共 127 个 `.fun`，96 个候选模块，本机可加载 91 个
+  （`sh fun/test/lib-loadcheck.sh`；5 个 FAIL 为 Windows 概念或 macOS 后端）。
 - **平台**：Linux x86_64 / arm64、macOS x64 / arm64、Windows x64（FPC）；
   Delphi/Win32 人工验证。LoongArch64 / riscv64 为预发布目标。
 - **CI**：`regression` 覆盖 6 个构建作业（4 个 POSIX 平台 + linux-safe + windows-x64），
@@ -121,6 +121,11 @@
 
 > 详细历史见 `CHANGELOG.md` 与 git；这里只留影响当前基线的里程碑。
 
+- 2026-12-20：发布 9.5.10。新增 `lib-datetime`（UTC/偏移/IANA 时区）与 RFC 9557
+  解析、`cron` 时区调度；`lib-icmp` 支持 Linux/macOS；`UUID7()` 同毫秒单调；
+  `fun pack` 写入并校验 CRC32；`http-server` 支持 WebSocket 路由、RFC 7230
+  framing、响应格式与内容协商；`lib-asm-a64` 增补第三批指令。回归 `148/148`，
+  加载 `91/96`。
 - 2026-12-06：发布 9.5.9。新增 `lib-mcp` 与 MCP inputSchema/outputSchema 校验、
   SSE/resources；jsbox 增加 Linux bubblewrap 隔离、大整数精确边界与 `log`
   通道；`process.start` 提供 Unix 流式 stdio，`process.run` 支持进程树终止，

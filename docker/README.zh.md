@@ -23,7 +23,7 @@ docker build -t funlang/fun:dev .
 docker build --target distroless -t funlang/fun:dev-distroless .
 
 # 固定版本
-docker build --build-arg FUN_VERSION=9.5.9 -t funlang/fun:9.5.9 .
+docker build --build-arg FUN_VERSION=9.5.10 -t funlang/fun:9.5.10 .
 ```
 
 构建时从 GitHub 下载发布包，并用发布页的 `SHA256SUMS` 校验。
@@ -47,9 +47,9 @@ docker build --build-arg WITH_GIT=1 -t funlang/fun:dev-git .
 
 ## 标签
 
-- `9.5.9`、`9.5`、`9`、`latest`：Debian 变体。
-- `9.5.9-debian`：显式 Debian 变体。
-- `9.5.9-distroless`、`9.5-distroless`、`9-distroless`、`latest-distroless`：distroless 变体。
+- `9.5.10`、`9.5`、`9`、`latest`：Debian 变体。
+- `9.5.10-debian`：显式 Debian 变体。
+- `9.5.10-distroless`、`9.5-distroless`、`9-distroless`、`latest-distroless`：distroless 变体。
 - `nightly`、`nightly-distroless`：最新 nightly。
 
 ## Compose
@@ -101,7 +101,7 @@ docker build -f docker/app.Dockerfile -t myapp .
 手动构建但不推送：
 
 ```sh
-gh workflow run docker.yml -f version=9.5.9 -f push=false
+gh workflow run docker.yml -f version=9.5.10 -f push=false
 ```
 
 正式发布时，在 Docker Hub 建 `funlang/fun`，加两个 secret，再跑 workflow。

@@ -6,6 +6,8 @@ This project records notable changes in the style of [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [9.5.10] - 2026-12-20
+
 - `lib-icmp` now works on Linux and macOS through `lib-icmp-unx.fun`:
   `ping(ip, timeout)` prefers an unprivileged ICMP datagram socket and falls
   back to a raw socket when that is unavailable. Replies are matched by

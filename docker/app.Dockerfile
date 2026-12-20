@@ -13,7 +13,7 @@
 # copy /opt/fun/libtcc.so and asm-list files as well, or base the final image
 # on funlang/fun instead of distroless.
 
-ARG FUN_VERSION=9.5.9
+ARG FUN_VERSION=9.5.10
 
 FROM funlang/fun:${FUN_VERSION} AS build
 

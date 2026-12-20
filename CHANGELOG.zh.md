@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [9.5.10] - 2026-12-20
+
 - `lib-icmp` 通过 `lib-icmp-unx.fun` 支持 Linux 与 macOS：`ping(ip, timeout)`
   优先使用无特权的 ICMP datagram socket，不可用时回退到 raw socket。回包按
   identifier 与 sequence 匹配并剥离 IPv4 头，`Status`、`IP`、`Time`、`Size`、

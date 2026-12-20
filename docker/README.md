@@ -25,7 +25,7 @@ docker build -t funlang/fun:dev .
 docker build --target distroless -t funlang/fun:dev-distroless .
 
 # Pin a release
-docker build --build-arg FUN_VERSION=9.5.9 -t funlang/fun:9.5.9 .
+docker build --build-arg FUN_VERSION=9.5.10 -t funlang/fun:9.5.10 .
 ```
 
 The build downloads the release archive from GitHub and verifies it against
@@ -49,9 +49,9 @@ docker build --build-arg WITH_GIT=1 -t funlang/fun:dev-git .
 
 ## Tags
 
-- `9.5.9`, `9.5`, `9`, `latest`: the Debian variant.
-- `9.5.9-debian`: explicit Debian variant.
-- `9.5.9-distroless`, `9.5-distroless`, `9-distroless`, `latest-distroless`: the distroless variant.
+- `9.5.10`, `9.5`, `9`, `latest`: the Debian variant.
+- `9.5.10-debian`: explicit Debian variant.
+- `9.5.10-distroless`, `9.5-distroless`, `9-distroless`, `latest-distroless`: the distroless variant.
 - `nightly`, `nightly-distroless`: the newest nightly.
 
 ## Compose
@@ -105,7 +105,7 @@ pushes only when `DOCKER_USERNAME` and `DOCKERHUB_TOKEN` are set.
 Manual build without pushing:
 
 ```sh
-gh workflow run docker.yml -f version=9.5.9 -f push=false
+gh workflow run docker.yml -f version=9.5.10 -f push=false
 ```
 
 To publish, create `funlang/fun` on Docker Hub, add the two secrets, and run the
