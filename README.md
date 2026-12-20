@@ -12,7 +12,7 @@ machine code.
 
 **English** (this file) · [简体中文](README.zh.md)
 
-- Version: **9.5.10** · Website: <https://funlang.org> · License: MIT ([terms](#license)) · [Roadmap](ROADMAP.md)
+- Version: **9.6.0** · Website: <https://funlang.org> · License: MIT ([terms](#license)) · [Roadmap](ROADMAP.md)
 
 ```fun
 use 'lib-set.fun';
