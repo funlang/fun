@@ -886,11 +886,12 @@ var tgz = TarOpenGz(gzip(tw.close()));
 ```
 
 `ZipWriter` 默认 STORE，`fun-pack` 使用同一默认值，因此打包产物逐字节不变。
-解包把归档当作不可信输入：绝对路径、盘符、反斜杠、空/`.`/`..` 段都会拒绝，
-目标已存在时默认报错，`overwrite: true` 才会覆盖。zip 支持读取 ZIP64，写入
-限制在 4 GiB 与 65535 条目内；不支持 zip 加密、7z/rar。tar 读取 ustar、GNU
-长文件名和 pax `path`/`linkpath`；符号链接与硬链接只在 Unix 上创建，Windows
-会报错而不是静默降级。
+解包把归档当作不可信输入：绝对路径、盘符、反斜杠、`..` 段都会拒绝，
+目标已存在时默认报错，`overwrite: true` 才会覆盖。`lib-zip` 还会拒绝空段和
+`.` 段，`lib-tar` 则把这两类段折叠掉，因为 GNU tar 打包时经常写入前导 `./`。
+zip 支持读取 ZIP64，写入限制在 4 GiB 与 65535 条目内；不支持 zip 加密、7z/rar。
+tar 读取 ustar、GNU 长文件名和 pax `path`/`linkpath`；符号链接与硬链接只在
+Unix 上创建，Windows 会报错而不是静默降级。
 
 ## JSON Schema
 

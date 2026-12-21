@@ -1008,12 +1008,14 @@ var tgz = TarOpenGz(gzip(tw.close()));
 
 `ZipWriter` defaults to STORE, which is also what `fun-pack` uses, so packaged
 payloads stay byte-identical. Extraction treats an archive as untrusted input:
-absolute paths, drive letters, backslashes, empty/`.`/`..` segments and
-existing targets are rejected unless `overwrite: true`. Zip reading covers
-ZIP64; writing stays below 4 GiB and 65535 entries. Zip encryption, 7z and rar
-are not supported. Tar reading accepts ustar, GNU long names and pax
-`path`/`linkpath`. Symbolic and hard links are created only on Unix; Windows
-raises rather than silently writing a regular file.
+absolute paths, drive letters, backslashes, `..` segments and existing targets
+are rejected unless `overwrite: true`. `lib-zip` also refuses empty and `.`
+segments, while `lib-tar` folds them away instead, because GNU tar routinely
+stores a leading `./`. Zip reading covers ZIP64; writing stays below 4 GiB and
+65535 entries. Zip encryption, 7z and rar are not supported. Tar reading
+accepts ustar, GNU long names and pax `path`/`linkpath`. Symbolic and hard
+links are created only on Unix; Windows raises rather than silently writing a
+regular file.
 
 ## JSON Schema
 

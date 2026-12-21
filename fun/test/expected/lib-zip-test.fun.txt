@@ -23,6 +23,20 @@ True
 True
 True
 True
+c:/evil.txt rejected: True
+True
+C:/evil.txt rejected: True
+True
+c:\evil.txt rejected: True
+True
+xx\evil.txt rejected: True
+True
+/x/evil.txt rejected: True
+../evil.txt rejected: True
+a/../../evil.txt rejected: True
+./evil.txt rejected: True
+a//evil.txt rejected: True
+True
 True
 True
 True
