@@ -211,6 +211,17 @@ fun deflate(s, level, args) // ws frame for chrome
   result = flate(s, 'de', args, zs -> zlib.deflateInit2(_zp(zs), level or args?.level? or -1, 8, -15, 8, 0, ZLIB_VERSION, ZLIB_SIZE));
 end fun;
 
+// gzip wrapper (RFC 1952): windowBits 31 writes the 10-byte header and the
+// CRC32/ISIZE trailer around the same deflate stream. gunzip uses 47 so it
+// accepts either a gzip or a zlib wrapper.
+fun gzip(s, level)
+  result = flate(s, 'de', nil, zs -> zlib.deflateInit2(_zp(zs), level or -1, 8, 31, 8, 0, ZLIB_VERSION, ZLIB_SIZE));
+end fun;
+
+fun gunzip(s)
+  result = flate(s, 'in', nil, zs -> zlib.inflateInit2(_zp(zs), 47, ZLIB_VERSION, ZLIB_SIZE));
+end fun;
+
 fun echoBuff(s)
   result = str2hex(s).replace(/(?<=\w{8})/g, ' ');
 end fun;

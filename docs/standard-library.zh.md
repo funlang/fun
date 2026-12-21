@@ -27,6 +27,7 @@ Windows、raw socket 或仅 macOS 的后端。
 - [子进程](#子进程)
 - [TOML](#toml)
 - [CSV](#csv)
+- [归档 (lib-zip / lib-tar)](#归档-lib-zip--lib-tar)
 - [JSON Schema](#json-schema)
 - [C 声明与结构体](#c-声明与结构体)
 - [JIT 与机器码](#jit-与机器码)
@@ -40,7 +41,7 @@ Windows、raw socket 或仅 macOS 的后端。
 - **工具**：`uuid`、`lib-utils`、`lib-param`
 - **集合 / 算法**：`lib-set`、`lib-tree`、`lib-stack`、`lib-dyns`、`lib-math`、`lib-bnf`
 - **文本**：`lib-string`、`lib-regex`、`lib-match`、`lib-unicode`
-- **系统 / IO**：`lib-file`、`lib-os`、`lib-host`、`lib-path`、`lib-stream`、`lib-input`、`lib-zlib`、`lib-sse-compress`、`env`、`cli`、`fs`、`io`、`process`、`logging`、`runtime`、`cron`、`lib-time`、`lib-datetime`、`lib-cmdline`、`lib-proc`
+- **系统 / IO**：`lib-file`、`lib-os`、`lib-host`、`lib-path`、`lib-stream`、`lib-input`、`lib-zlib`、`lib-zip`、`lib-tar`、`lib-sse-compress`、`env`、`cli`、`fs`、`io`、`process`、`logging`、`runtime`、`cron`、`lib-time`、`lib-datetime`、`lib-cmdline`、`lib-proc`
 - **网络**：`lib-winsock`、`lib-netif`、`lib-icmp`、`lib-ajax`、`lib-jsonrpc`、`http-server`、`http-client`、`http-auth`、`http-bearer`、`http-cors`、`http-multipart`、`http-session`、`jwt`、`lib-mcp`
 - **数据库**：`lib-orm`、`lib-orm-pro`、`lib-orm-gen`、`lib-orm-rpc`、`lib-orm-cte`、`lib-ado`、`lib-ado-schema`
 - **原生 / 底层**：`lib-winapi`、`lib-winole`、`lib-registry`、`lib-cwinapi`、`lib-cstruct`、`lib-tcc`（C 编译）、`lib-jit`、`lib-asm`、`lib-asm-pro`、`lib-asm-a64`、`lib-eval`
@@ -852,6 +853,44 @@ g.close();
 列数不一致报错；传 `[skipEmptyLines: true]` 可跳过完全空行。writer 按需加引号，
 行尾默认 `\n`，传 `[crlf: true]` 写 CRLF。reader 接受任何有 `read(n)` 的对象，
 writer 接受任何有 `write(s)` 的对象。
+
+## 归档 (lib-zip / lib-tar)
+
+`lib-zip` 负责 zip 容器，`lib-tar` 负责 tar。压缩算法不在这里：DEFLATE 与
+gzip 来自 `lib-zlib`。
+
+```fun
+use 'lib-zip.fun';
+var z = ZipOpenFile('assets.zip');
+?. z.names();
+var text = z.read('readme.txt');
+z.extract('out', [overwrite: true]);
+
+var w = ZipWriter([level: 6]);   // 默认 0 = STORE
+w.add('readme.txt', 'hello');
+w.addFile('data.bin', 'data.bin');
+w.addDir('logs');
+w.save('bundle.zip');
+
+use 'lib-tar.fun';
+use 'lib-zlib.fun';
+var t = TarOpenFile('dist.tar');
+t.extract('out', [links: false]);
+var tw = TarWriter();
+tw.add('readme.txt', 'hello');
+tw.addDir('logs');
+tw.addSymlink('latest', 'readme.txt');
+tw.save('bundle.tar');
+
+var tgz = TarOpenGz(gzip(tw.close()));
+```
+
+`ZipWriter` 默认 STORE，`fun-pack` 使用同一默认值，因此打包产物逐字节不变。
+解包把归档当作不可信输入：绝对路径、盘符、反斜杠、空/`.`/`..` 段都会拒绝，
+目标已存在时默认报错，`overwrite: true` 才会覆盖。zip 支持读取 ZIP64，写入
+限制在 4 GiB 与 65535 条目内；不支持 zip 加密、7z/rar。tar 读取 ustar、GNU
+长文件名和 pax `path`/`linkpath`；符号链接与硬链接只在 Unix 上创建，Windows
+会报错而不是静默降级。
 
 ## JSON Schema
 

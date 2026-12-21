@@ -26,3 +26,12 @@ var rnd = '';
 for i = 0 to 255 do rnd &= i.toChar(); end do;
 var cr = compress(rnd);
 ?. decompress(cr, rnd.length()) = rnd;
+
+// gzip wrapper (RFC 1952) and auto-detecting gunzip
+var gz = gzip(s);
+?. gz.toByte(0) = 31;
+?. gz.toByte(1) = 139;
+?. gunzip(gz) = s;
+?. gunzip(compress(s)) = s;
+?. gunzip(gzip('')) = '';
+?. gz.length() < s.length();

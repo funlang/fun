@@ -1,7 +1,7 @@
 # Standard library guide
 
 The standard library in [`fun/lib`](../fun/lib) is written in pure Fun: about
-90 public modules. The directory has 135 `.fun` files in total, including
+90 public modules. The directory has 137 `.fun` files in total, including
 platform variants and internal helpers; six modules need Windows, raw sockets,
 or a macOS-only backend.
 
@@ -30,6 +30,7 @@ to get wrong. For syntax and language semantics, see the
 - [Child processes](#child-processes)
 - [TOML](#toml)
 - [CSV](#csv)
+- [Archives (lib-zip / lib-tar)](#archives-lib-zip--lib-tar)
 - [JSON Schema](#json-schema)
 - [C declarations and structures](#c-declarations-and-structures)
 - [JIT and machine code](#jit-and-machine-code)
@@ -43,7 +44,7 @@ to get wrong. For syntax and language semantics, see the
 - **Utility**: `uuid`, `lib-utils`, `lib-param`
 - **Collections / algorithms**: `lib-set`, `lib-tree`, `lib-stack`, `lib-dyns`, `lib-math`, `lib-bnf`
 - **Text**: `lib-string`, `lib-regex`, `lib-match`, `lib-unicode`
-- **System / IO**: `lib-file`, `lib-os`, `lib-host`, `lib-path`, `lib-stream`, `lib-input`, `lib-zlib`, `lib-sse-compress`, `env`, `cli`, `fs`, `io`, `process`, `logging`, `runtime`, `cron`, `lib-time`, `lib-datetime`, `lib-cmdline`, `lib-proc`
+- **System / IO**: `lib-file`, `lib-os`, `lib-host`, `lib-path`, `lib-stream`, `lib-input`, `lib-zlib`, `lib-zip`, `lib-tar`, `lib-sse-compress`, `env`, `cli`, `fs`, `io`, `process`, `logging`, `runtime`, `cron`, `lib-time`, `lib-datetime`, `lib-cmdline`, `lib-proc`
 - **Network**: `lib-winsock`, `lib-netif`, `lib-icmp`, `lib-ajax`, `lib-jsonrpc`, `http-server`, `http-client`, `http-auth`, `http-bearer`, `http-cors`, `http-multipart`, `http-session`, `jwt`, `lib-mcp`
 - **Databases**: `lib-orm`, `lib-orm-pro`, `lib-orm-gen`, `lib-orm-rpc`, `lib-orm-cte`, `lib-ado`, `lib-ado-schema`
 - **Native / low-level**: `lib-winapi`, `lib-winole`, `lib-registry`, `lib-cwinapi`, `lib-cstruct`, `lib-tcc` (C compile), `lib-jit`, `lib-asm`, `lib-asm-pro`, `lib-asm-a64`, `lib-eval`
@@ -973,6 +974,46 @@ record by default, so it fails the column check in a multi-column file; pass
 `[skipEmptyLines: true]` to ignore completely empty lines. The writer quotes
 fields when needed and uses `\n`; pass `[crlf: true]` for CRLF. The reader
 accepts any object with `read(n)`, the writer any object with `write(s)`.
+
+## Archives (lib-zip / lib-tar)
+
+`lib-zip` owns the zip container and `lib-tar` owns tar. Compression stays in
+`lib-zlib`: DEFLATE and gzip are not reimplemented here.
+
+```fun
+use 'lib-zip.fun';
+var z = ZipOpenFile('assets.zip');
+?. z.names();
+var text = z.read('readme.txt');
+z.extract('out', [overwrite: true]);
+
+var w = ZipWriter([level: 6]);   // 0 (default) = STORE
+w.add('readme.txt', 'hello');
+w.addFile('data.bin', 'data.bin');
+w.addDir('logs');
+w.save('bundle.zip');
+
+use 'lib-tar.fun';
+use 'lib-zlib.fun';
+var t = TarOpenFile('dist.tar');
+t.extract('out', [links: false]);
+var tw = TarWriter();
+tw.add('readme.txt', 'hello');
+tw.addDir('logs');
+tw.addSymlink('latest', 'readme.txt');
+tw.save('bundle.tar');
+
+var tgz = TarOpenGz(gzip(tw.close()));
+```
+
+`ZipWriter` defaults to STORE, which is also what `fun-pack` uses, so packaged
+payloads stay byte-identical. Extraction treats an archive as untrusted input:
+absolute paths, drive letters, backslashes, empty/`.`/`..` segments and
+existing targets are rejected unless `overwrite: true`. Zip reading covers
+ZIP64; writing stays below 4 GiB and 65535 entries. Zip encryption, 7z and rar
+are not supported. Tar reading accepts ustar, GNU long names and pax
+`path`/`linkpath`. Symbolic and hard links are created only on Unix; Windows
+raises rather than silently writing a regular file.
 
 ## JSON Schema
 
