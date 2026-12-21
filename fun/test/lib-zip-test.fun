@@ -80,16 +80,56 @@ except
 end try;
 ?. crcCaught;
 
-// path traversal is rejected before anything is written
-var uw = ZipWriter();
-uw.add('../evil.txt', 'x');
-var unsafeCaught = false;
-try
-  ZipOpen(uw.close()).extract(PathJoin([dir, 'unsafe']));
-except
-  unsafeCaught = true;
-end try;
-?. unsafeCaught;
+// path safety: a hostile name from a foreign archiver is refused before
+// anything is written. The writer rejects ':' and '\' outright, so those are
+// patched into an otherwise valid archive and the reader has to catch them.
+fun zipRenameEntry(buf, oldName, newName)
+  var out = '';
+  var i = 0;
+  while i < buf.length() do
+    if i + oldName.length() <= buf.length() and buf.substr(i, oldName.length()) = oldName then
+      out &= newName;
+      i += oldName.length();
+    else
+      out &= buf.substr(i, 1);
+      i += 1;
+    end if;
+  end do;
+  result = out;
+end fun
+
+var benignW = ZipWriter();
+benignW.add('aa/evil.txt', 'x');
+var benign = benignW.close();
+
+// each forged archive still reads back under its new name, so a refused
+// extraction below is the path check and not a damaged container
+foreach(['c:/evil.txt', 'C:/evil.txt', 'c:\evil.txt', 'xx\evil.txt', '/x/evil.txt'], (n){
+  var arc = zipRenameEntry(benign, 'aa/evil.txt', n);
+  ?. ZipOpen(arc).read(n) = 'x';
+  var caught = false;
+  try
+    ZipOpen(arc).extract(PathJoin([dir, 'unsafe']));
+  except
+    caught = true;
+  end try;
+  ?. n & ' rejected: ' & caught;
+});
+
+// '.' and '..' segments are storable by the writer, so they arrive unpatched
+foreach(['../evil.txt', 'a/../../evil.txt', './evil.txt', 'a//evil.txt'], (n){
+  var hw = ZipWriter();
+  hw.add(n, 'x');
+  var caught = false;
+  try
+    ZipOpen(hw.close()).extract(PathJoin([dir, 'unsafe']));
+  except
+    caught = true;
+  end try;
+  ?. n & ' rejected: ' & caught;
+});
+
+?. fs.exists(PathJoin([dir, 'unsafe'])) = false;
 ?. fs.exists(PathJoin([dir, 'evil.txt'])) = false;
 
 // fixture written by Info-ZIP: one STORE entry and two DEFLATE entries

@@ -85,6 +85,41 @@ except
 end try;
 ?. unsafeCaught;
 
+// A drive letter or a backslash only appears in an archive built elsewhere, so
+// the header is patched and its checksum recomputed. The patched archive still
+// lists and reads back, which proves the refusal below is the path check.
+fun tarRenameEntry(arc, oldName, newName)
+  var n = oldName.length();
+  var h = newName & arc.substr(n, 512 - n);
+  h = h.substr(0, 148) & '        ' & h.substr(156);
+  result = h.substr(0, 148) & _tarOctSum(_tarChecksum(h)) & h.substr(156) & arc.substr(512);
+end fun
+
+var benignTw = TarWriter();
+benignTw.add('aa/evil.txt', 'x');
+var benignTar = benignTw.close();
+
+foreach(['c:/evil.txt', 'C:/evil.txt', 'c:\evil.txt', 'xx\evil.txt', '/x/evil.txt'], (n){
+  var arc = tarRenameEntry(benignTar, 'aa/evil.txt', n);
+  ?. TarOpen(arc).entries().@count() = 1;
+  ?. TarOpen(arc).read(n) = 'x';
+  var caught = false;
+  try
+    TarOpen(arc).extract(PathJoin([dir, 'unsafe']));
+  except
+    caught = true;
+  end try;
+  ?. n & ' rejected: ' & caught;
+});
+?. fs.exists(PathJoin([dir, 'unsafe'])) = false;
+
+// GNU tar stores a leading './', so tar folds empty and '.' segments away
+// instead of refusing them (lib-zip refuses both)
+var dotw = TarWriter();
+dotw.add('./dot.txt', 'x');
+?. TarOpen(dotw.close()).extract(PathJoin([dir, 'dotted'])) = 1;
+?. PathJoin([dir, 'dotted', 'dot.txt']).load(cp: 0xffff) = 'x';
+
 // a symlink that escapes the extraction root is refused
 var ew = TarWriter();
 ew.add('ok.txt', 'x');

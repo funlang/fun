@@ -19,6 +19,24 @@ True
 True
 True
 True
+c:/evil.txt rejected: True
+True
+True
+C:/evil.txt rejected: True
+True
+True
+c:\evil.txt rejected: True
+True
+True
+xx\evil.txt rejected: True
+True
+True
+/x/evil.txt rejected: True
+True
+True
+True
+True
+True
 True
 True
 True
