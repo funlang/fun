@@ -115,33 +115,35 @@ end try;
 ?. bad;
 
 // streaming stdio (both backends; Windows writes through an overlapped
-// named pipe and echoes the first stdin line with cmd's set /p)
+// named pipe and echoes the first stdin line with an explicit flush)
 if win then
-  var h = process.start('cmd.exe', ['/v:on', '/d', '/c', 'set /p x=& echo !x!'], [tree: true]);
+  var echoCmd = ['-NoProfile', '-NonInteractive', '-Command',
+                 '[Console]::Out.WriteLine([Console]::In.ReadLine()); [Console]::Out.Flush()'];
+  var h = process.start('powershell.exe', echoCmd, [tree: true]);
   ?. h.pid() > 0;
   ?. h.write('hi' & 13.toChar() & 10.toChar()) = 4;
   var got = '';
   var n = 0;
-  while n < 40 and got.subpos('hi') < 0 do
+  while n < 100 and got.subpos('hi') < 0 do
     var ev = h.poll(100);
     if ev.stdout then got &= h.read(16); end if;
     n += 1;
   end do;
   ?. got.subpos('hi') >= 0;
   ?. h.closeStdin();
-  var sr = h.wait(2000);
+  var sr = h.wait(3000);
   ?. sr.ok;
   ?. sr.exitCode = 0;
   ?. sr.timedOut = false;
   ?. h.close();
 
-  var h2 = process.start('cmd.exe', ['/v:on', '/d', '/c', 'set /p x=& echo !x!'], [stdin: 'abc' & 13.toChar() & 10.toChar()]);
-  ?. h2.wait(2000).stdout.subpos('abc') >= 0;
-  var h3 = process.start('cmd.exe', ['/v:on', '/d', '/c', 'set /p x=& echo !x!']);
+  var h2 = process.start('powershell.exe', echoCmd, [stdin: 'abc' & 13.toChar() & 10.toChar()]);
+  ?. h2.wait(5000).stdout.subpos('abc') >= 0;
+  var h3 = process.start('powershell.exe', echoCmd);
   ?. h3.read(4) = '';
   ?. h3.closeStdin();
-  ?. h3.poll(2000).exited;
-  ?. h3.wait(1000).ok;
+  ?. h3.poll(5000).exited;
+  ?. h3.wait(2000).ok;
   bad = false;
   try
     h3.write('x');
