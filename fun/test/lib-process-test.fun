@@ -133,7 +133,13 @@ if win then
   var h3 = process.start('cmd.exe', ['/d', '/c', 'more']);
   ?. h3.read(4) = '';
   ?. h3.closeStdin();
-  ?. h3.poll(3000).exited;
+  var hx = false;
+  var hn = 0;
+  while hn < 100 and not hx do
+    hx = h3.poll(100).exited;
+    hn += 1;
+  end do;
+  ?. hx;
   ?. h3.wait(1000).ok;
   bad = false;
   try
