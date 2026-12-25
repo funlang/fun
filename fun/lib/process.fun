@@ -1410,10 +1410,10 @@ class _PWin()
   end fun;
 
   fun pollOnce(ms)
-    var deadline = (_pState.getTick() + ms) bit and 0xffffffff;
     var before = 0;
     var after = 0;
-    var remain = 0;
+    var waited = 0;
+    var nap = 0;
     loop
       before = this.outText.length() + this.errText.length();
       this.driveOnce();
@@ -1422,11 +1422,11 @@ class _PWin()
         result = true;
         return;
       end if;
-      remain = (deadline - _pState.getTick()) bit and 0xffffffff;
-      if remain > 0x7fffffff then remain = 0; end if;
-      if remain = 0 then result = true; return; end if;
-      if remain > 10 then remain = 10; end if;
-      _pState.sleepMs(remain);
+      if waited >= ms then result = true; return; end if;
+      nap = ms - waited;
+      if nap > 10 then nap = 10; end if;
+      _pState.sleepMs(nap);
+      waited += nap;
     end loop;
   end fun;
 
