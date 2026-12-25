@@ -136,7 +136,10 @@ if win then
   var hx = false;
   var hn = 0;
   while hn < 100 and not hx do
-    hx = h3.poll(100).exited;
+    var hev = h3.poll(100);
+    if hev.stdout then h3.read(65536); end if;
+    if hev.stderr then h3.readErr(65536); end if;
+    hx = hev.exited;
     hn += 1;
   end do;
   ?. hx;
