@@ -114,13 +114,72 @@ except
 end try;
 ?. bad;
 
-// streaming stdio (Unix subset; Windows keeps the buffered temp-file stdin)
+// streaming stdio (both backends; Windows writes through an overlapped
+// named pipe and echoes the first stdin line with cmd's set /p)
 if win then
-  ?. true; ?. true; ?. true; ?. true; ?. true;
-  ?. true; ?. true; ?. true; ?. true; ?. true;
-  ?. true; ?. true; ?. true; ?. true; ?. true;
-  ?. true; ?. true; ?. true; ?. true; ?. true;
-  ?. true; ?. true; ?. true; ?. true; ?. true;
+  var h = process.start('cmd.exe', ['/v:on', '/d', '/c', 'set /p x=& echo !x!'], [tree: true]);
+  ?. h.pid() > 0;
+  ?. h.write('hi' & 13.toChar() & 10.toChar()) = 4;
+  var got = '';
+  var n = 0;
+  while n < 40 and got.subpos('hi') < 0 do
+    var ev = h.poll(100);
+    if ev.stdout then got &= h.read(16); end if;
+    n += 1;
+  end do;
+  ?. got.subpos('hi') >= 0;
+  ?. h.closeStdin();
+  var sr = h.wait(2000);
+  ?. sr.ok;
+  ?. sr.exitCode = 0;
+  ?. sr.timedOut = false;
+  ?. h.close();
+
+  var h2 = process.start('cmd.exe', ['/v:on', '/d', '/c', 'set /p x=& echo !x!'], [stdin: 'abc' & 13.toChar() & 10.toChar()]);
+  ?. h2.wait(2000).stdout.subpos('abc') >= 0;
+  var h3 = process.start('cmd.exe', ['/v:on', '/d', '/c', 'set /p x=& echo !x!']);
+  ?. h3.read(4) = '';
+  ?. h3.closeStdin();
+  ?. h3.poll(2000).exited;
+  ?. h3.wait(1000).ok;
+  bad = false;
+  try
+    h3.write('x');
+  except
+    bad = ('' & @).subpos('stdin is closed') >= 0;
+  end try;
+  ?. bad;
+  ?. h3.close();
+
+  var h4 = process.start('cmd.exe', ['/d', '/c', 'ping -n 30 127.0.0.1']);
+  ?. h4.kill();
+  var kr = h4.wait(2000);
+  ?. kr.ok = false;
+  ?. kr.signal = nil;
+  ?. kr.timedOut = false;
+  ?. h4.close();
+
+  bad = false;
+  try
+    process.start('__fun_no_such_command__', []);
+  except
+    bad = ('' & @).subpos('start failed') >= 0;
+  end try;
+  ?. bad;
+  bad = false;
+  try
+    process.start('cmd.exe', [], [timeout: 1]);
+  except
+    bad = ('' & @).subpos('unknown option') >= 0;
+  end try;
+  ?. bad;
+
+  var h5 = process.start('cmd.exe', ['/d', '/c', 'echo e 1>&2 & echo o']);
+  h5.closeStdin();
+  var er = h5.wait(2000);
+  ?. er.stderr.subpos('e') >= 0;
+  ?. er.stdout.subpos('o') >= 0;
+  ?. h5.close();
 else
   var h = process.start('/bin/cat', [], [tree: true]);
   ?. h.pid() > 0;

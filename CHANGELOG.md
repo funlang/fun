@@ -6,6 +6,14 @@ This project records notable changes in the style of [Keep a Changelog](https://
 
 ## [Unreleased]
 
+- `process.start` now works on Windows. stdin is an overlapped named pipe
+  (`PIPE_ACCESS_OUTBOUND | FILE_FLAG_OVERLAPPED`): the child inherits the
+  read end and the handle keeps the write end, so `write`/`closeStdin`
+  queue bytes and complete pending writes through `GetOverlappedResult`
+  without blocking the single-threaded pump. stdout/stderr remain anonymous
+  pipes, and `poll`/`read`/`readErr`/`wait`/`kill` match the Unix handle
+  semantics. `process.run` still backs stdin with a temporary file.
+
 - `lib-zip` adds a public zip container layer: central-directory reading, STORE
   and DEFLATE entries, CRC32 verification, safe extraction, ZIP64 reading, and
   a writer for both stored and deflated entries. Extraction rejects absolute

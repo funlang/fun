@@ -63,8 +63,15 @@ var _pState = new [
   setJobInfo: nil,
   assignJob: nil,
   terminateJob: nil,
-  resumeThread: nil
+  resumeThread: nil,
+  connectNamedPipe: nil,
+  getOverlapped: nil,
+  getProcessId: nil,
+  getCurrentPid: nil,
+  sleepMs: nil
 ];
+
+var _pPipeSeq = 0;
 
 fun _pHost()
   if _pState.hostKnown then result = true; return; end if;
@@ -108,6 +115,17 @@ fun _pBind()
       _pState.assignJob = 'kernel32'.getapi('AssignProcessToJobObject', 'ii:i');
       _pState.terminateJob = 'kernel32'.getapi('TerminateJobObject', 'ii:i');
       _pState.resumeThread = 'kernel32'.getapi('ResumeThread', 'ii:i');
+      _pState.connectNamedPipe = 'kernel32'.getapi('ConnectNamedPipe', 'ii:i');
+      _pState.createNamedPipe = 'kernel32'.getapi('CreateNamedPipeW', 'iiiiiiii:p');
+      _pState.getOverlapped = 'kernel32'.getapi('GetOverlappedResult', 'iiii:i');
+      _pState.getCurrentPid = 'kernel32'.getapi('GetCurrentProcessId', ':i');
+      // GetProcessId is NT 5.1+; legacy Windows still runs process.run.
+      try
+        _pState.getProcessId = 'kernel32'.getapi('GetProcessId', 'i:i');
+      except
+        _pState.getProcessId = nil;
+      end try;
+      _pState.sleepMs = 'kernel32'.getapi('Sleep', 'i:');
     else
       var lib = 'libc.so.6';
       if _pState.isMac then lib = 'libSystem.B.dylib'; end if;
@@ -973,6 +991,59 @@ fun _pWinPipes()
   result = a;
 end fun;
 
+fun _pOvSize()
+  result = 20;                          // OVERLAPPED on 32-bit Windows
+  if _pState.ptrBytes = 8 then result = 32; end if;
+end fun;
+
+// Windows anonymous pipes cannot be written without blocking, so streaming
+// stdin uses an overlapped named pipe: the server end stays in the parent
+// for writes, and the client end is inherited by the child as stdin.
+fun _pWinPipeName()
+  _pPipeSeq += 1;
+  result = '\\.\pipe\fun-' & _pState.getCurrentPid() & '-' &
+           _pState.getTick() & '-' & _pPipeSeq;
+end fun;
+
+fun _pWinNamedStdin()
+  var nm = _pUtf16(_pWinPipeName());
+  // PIPE_ACCESS_OUTBOUND | FILE_FLAG_OVERLAPPED, byte stream, one instance.
+  var h = _pState.createNamedPipe(nm.toNum(-1), 0x40000002, 0, 1,
+                                  65536, 65536, 0, 0);
+  if h = nil or h = 0 or h < 0 then
+    raise 'process: create pipe failed (' & _pWinErrText(_pState.getLastError()) & ')';
+  end if;
+  var sa = _pWinSA();
+  var c = _pState.createFile(nm.toNum(-1), 0x80000000, 0, sa.toNum(-1), 3, 0, 0);
+  if c = nil or c < 0 or c = 0xffffffff or c = 0 then
+    var ce = _pState.getLastError();
+    _pWinClose(h);
+    raise 'process: create pipe failed (' & _pWinErrText(ce) & ')';
+  end if;
+  // The client end is already open, so the connect either succeeds at once
+  // or completes as a pending overlapped operation.
+  var ov = 0.toChar().x(_pOvSize());
+  var got = 0.toChar().x(4);
+  if _pState.connectNamedPipe(h, ov.toNum(-1)) = 0 then
+    var e = _pState.getLastError();
+    if e = 997 then
+      if _pState.getOverlapped(h, ov.toNum(-1), got.toNum(-1), 1) = 0 then
+        e = _pState.getLastError();
+        _pWinClose(h); _pWinClose(c);
+        raise 'process: connect pipe failed (' & _pWinErrText(e) & ')';
+      end if;
+    elsif e <> 535 then
+      _pWinClose(h); _pWinClose(c);
+      raise 'process: connect pipe failed (' & _pWinErrText(e) & ')';
+    end if;
+  end if;
+  result = [h, c];
+end fun;
+
+fun _pWinGone(e)
+  result = e = 109 or e = 232 or e = 233;
+end fun;
+
 fun _pWinNoInherit(h)
   if _pState.setHandleInfo(h, 1, 0) = 0 then
     raise 'process: set handle failed (' & _pWinErrText(_pState.getLastError()) & ')';
@@ -1107,11 +1178,20 @@ fun _pWinJob(hProcess)
 end fun;
 
 class _PWin()
+  var pid = 0;
   var hProcess = 0;
   var hThread = 0;
   var job = 0;
+  var inH = 0;
   var outH = 0;
   var errH = 0;
+  var inData = '';                      // pending stdin, raw bytes
+  var inPos = 0;
+  var inBuf = '';                       // buffer held by an overlapped write
+  var inBusy = false;
+  var ov = '';
+  var closeIn = false;
+  var tree = false;
   var outText = '';
   var errText = '';
   var outOpen = true;
@@ -1139,6 +1219,7 @@ class _PWin()
   end fun;
 
   fun close()
+    if this.inH <> 0 then _pWinClose(this.inH); this.inH = 0; end if;
     if this.outH <> 0 then _pWinClose(this.outH); this.outH = 0; end if;
     if this.errH <> 0 then _pWinClose(this.errH); this.errH = 0; end if;
     if this.hProcess <> 0 then _pWinClose(this.hProcess); this.hProcess = 0; end if;
@@ -1154,6 +1235,95 @@ class _PWin()
     elsif this.hProcess <> 0 then
       _pState.terminate(this.hProcess, 1);
     end if;
+  end fun;
+
+  fun killTree(whole)
+    if whole then
+      this.kill();
+    elsif this.hProcess <> 0 then
+      _pState.terminate(this.hProcess, 1);
+    end if;
+    result = true;
+  end fun;
+
+  fun terminate()
+    if not this.exited and this.hProcess <> 0 then
+      this.kill();
+      _pState.waitSingle(this.hProcess, 5000);
+      var cb = 0.toChar().x(4);
+      if _pState.getExitCode(this.hProcess, cb.toNum(-1)) <> 0 then
+        this.exitCode = _pDword(cb);
+      end if;
+      this.exited = true;
+    end if;
+    this.close();
+    result = true;
+  end fun;
+
+  // Flush buffered stdin. An overlapped named pipe lets the parent write
+  // without ever blocking the single-threaded pump: a pending write is
+  // picked up by the next call and the buffer stays in inBuf until then.
+  fun writeStdin(closeAtEnd)
+    if this.inH = 0 then
+      if closeAtEnd or this.closeIn then
+        this.inData = ''; this.inPos = 0;
+      end if;
+      return;
+    end if;
+    loop
+      if this.inBusy then
+        var done = 0.toChar().x(4);
+        var rok = _pState.getOverlapped(this.inH, this.ov.toNum(-1), done.toNum(-1), 0);
+        if rok = 0 then
+          var re = _pState.getLastError();
+          if re = 996 then return; end if;
+          if _pWinGone(re) then
+            this.inBusy = false; this.inBuf = '';
+            this.inData = ''; this.inPos = 0;
+            _pWinClose(this.inH); this.inH = 0;
+            return;
+          end if;
+          raise 'process: write failed (' & _pWinErrText(re) & ')';
+        end if;
+        var rk = _pDword(done);
+        this.inBusy = false;
+        this.inBuf = '';
+        if rk > 0 then this.inPos += rk; end if;
+        if rk = 0 then return; end if;
+      end if;
+
+      if this.inPos >= this.inData.length() then
+        this.inData = ''; this.inPos = 0;
+        if closeAtEnd or this.closeIn then
+          _pWinClose(this.inH); this.inH = 0;
+        end if;
+        return;
+      end if;
+
+      var rest = this.inData.substr(this.inPos);
+      if rest.length() > 65536 then rest = rest.substr(0, 65536); end if;
+      this.inBuf = rest;
+      this.ov = 0.toChar().x(_pOvSize());
+      var written = 0.toChar().x(4);
+      var wok = _pState.writeFile(this.inH, this.inBuf.toNum(-1),
+                                  this.inBuf.length(), written.toNum(-1),
+                                  this.ov.toNum(-1));
+      if wok = 0 then
+        var we = _pState.getLastError();
+        if we = 997 then this.inBusy = true; return; end if;
+        if _pWinGone(we) then
+          this.inBuf = ''; this.inData = ''; this.inPos = 0;
+          _pWinClose(this.inH); this.inH = 0;
+          return;
+        end if;
+        raise 'process: write failed (' & _pWinErrText(we) & ')';
+      end if;
+      var wk = _pDword(written);
+      this.inBuf = '';
+      if wk <= 0 then return; end if;
+      this.inPos += wk;
+      if wk < rest.length() then return; end if;
+    end loop;
   end fun;
 
   fun readChunk(h)
@@ -1181,12 +1351,92 @@ class _PWin()
     result = _pBytesToString(buf, k);
   end fun;
 
+  fun take(isErr, n)
+    var s = this.outText;
+    if isErr then s = this.errText; end if;
+    var k = n;
+    if k > s.length() then k = s.length(); end if;
+    if k < 0 then k = 0; end if;
+    result = s.substr(0, k);
+    if isErr then this.errText = s.substr(k); else this.outText = s.substr(k); end if;
+  end fun;
+
+  fun readOut(n)
+    if n.eq(nil) then n = _P_CHUNK; end if;
+    if n < 0 then raise 'process: read size must be non-negative'; end if;
+    if this.outText.length() = 0 and this.outOpen then this.pollOnce(0); end if;
+    result = this.take(false, n);
+  end fun;
+
+  fun readErr(n)
+    if n.eq(nil) then n = _P_CHUNK; end if;
+    if n < 0 then raise 'process: read size must be non-negative'; end if;
+    if this.errText.length() = 0 and this.errOpen then this.pollOnce(0); end if;
+    result = this.take(true, n);
+  end fun;
+
+  fun driveOnce()
+    this.writeStdin(false);
+    if this.outOpen then
+      var so = this.readChunk(this.outH);
+      if so.type() = 0 then
+        _pWinClose(this.outH); this.outH = 0; this.outOpen = false;
+      elsif so <> '' then
+        this.appendCapped(so, false);
+      end if;
+    end if;
+    if this.errOpen then
+      var se = this.readChunk(this.errH);
+      if se.type() = 0 then
+        _pWinClose(this.errH); this.errH = 0; this.errOpen = false;
+      elsif se <> '' then
+        this.appendCapped(se, true);
+      end if;
+    end if;
+    if not this.exited then
+      var w = _pState.waitSingle(this.hProcess, 0);
+      if w = 0 then
+        var cb = 0.toChar().x(4);
+        if _pState.getExitCode(this.hProcess, cb.toNum(-1)) = 0 then
+          raise 'process: wait failed (' & _pWinErrText(_pState.getLastError()) & ')';
+        end if;
+        this.exitCode = _pDword(cb);
+        this.exited = true;
+      elsif w <> 258 then
+        raise 'process: wait failed (' & _pWinErrText(_pState.getLastError()) & ')';
+      end if;
+    end if;
+    result = true;
+  end fun;
+
+  fun pollOnce(ms)
+    var deadline = (_pState.getTick() + ms) bit and 0xffffffff;
+    var before = 0;
+    var after = 0;
+    var remain = 0;
+    loop
+      before = this.outText.length() + this.errText.length();
+      this.driveOnce();
+      after = this.outText.length() + this.errText.length();
+      if after > before or this.exited or ms <= 0 then
+        result = true;
+        return;
+      end if;
+      remain = (deadline - _pState.getTick()) bit and 0xffffffff;
+      if remain > 0x7fffffff then remain = 0; end if;
+      if remain = 0 then result = true; return; end if;
+      if remain > 10 then remain = 10; end if;
+      _pState.sleepMs(remain);
+    end loop;
+  end fun;
+
   fun pump(timeout)
     this.startMs = _pState.getTick();
     var idle = 0;
     try
       loop
         var progress = false;
+        this.writeStdin(true);
         if this.outOpen then
           var so = this.readChunk(this.outH);
           if so.type() = 0 then
@@ -1298,12 +1548,83 @@ class _PWin()
       signal: nil,
       timedOut: this.timedOut,
       outputExceeded: this.outputExceeded,
-      tree: this.job <> 0,
+      tree: this.tree,
       stdout: this.outText,
       stderr: this.errText
     ];
   end fun;
 end class;
+
+// Streaming spawn: stdin is an overlapped named pipe so the single-threaded
+// pump can write without blocking; stdout/stderr stay anonymous pipes.
+fun _pWinSpawn(name, args, opts)
+  var input = _pOpt(opts, 'stdin');
+  if input = nil then input = ''; elsif input.type() <> 8 then raise 'process: stdin must be a string'; end if;
+  var cwd = _pOpt(opts, 'cwd');
+  if cwd <> nil and cwd.type() <> 8 then raise 'process: cwd must be a string'; end if;
+  if cwd <> nil and cwd <> '' and cwd.subpos(0.toChar()) >= 0 then raise 'process: cwd must not contain NUL'; end if;
+  var tree = _pOpt(opts, 'tree') = true;
+
+  var sin = nil;
+  var ps = nil;
+  try
+    sin = _pWinNamedStdin();
+    ps = _pWinPipes();
+  except
+    if sin <> nil then _pWinClosePair(sin); end if;
+    if ps <> nil then for p in ps do _pWinClosePair(p); end do; end if;
+    raise @;
+  end try;
+  var pout = ps[0];
+  var perr = ps[1];
+  try
+    _pWinNoInherit(pout[0]);
+    _pWinNoInherit(perr[0]);
+  except
+    _pWinClosePair(sin); _pWinClosePair(pout); _pWinClosePair(perr);
+    raise @;
+  end try;
+
+  var si = _pWinStartup(sin[1], pout[1], perr[1]);
+  var pi = _pWinProcInfo();
+  var cmd = _pUtf16(_pWinCmd(name, args));
+  var cd = 0;
+  var cdbuf = '';
+  if cwd <> nil and cwd <> '' then
+    cdbuf = _pUtf16(cwd);
+    cd = cdbuf.toNum(-1);
+  end if;
+  // Start suspended so the child cannot run before the job is assigned; the
+  // handle resumes it as soon as the streams are wired up.
+  var ok = _pState.createProcess(0, cmd.toNum(-1), 0, 0, 1, 4, 0, cd,
+                                 si.toNum(-1), pi.toNum(-1));
+  if ok = 0 then
+    var e = _pState.getLastError();
+    _pWinClosePair(sin); _pWinClosePair(pout); _pWinClosePair(perr);
+    raise 'process: start failed (' & name & '): ' & _pWinErrText(e);
+  end if;
+
+  var p = _PWin();
+  p.hProcess = _pPtrAt(pi, 0);
+  p.hThread = _pPtrAt(pi, _pState.ptrBytes);
+  if _pState.getProcessId <> nil then
+    p.pid = _pState.getProcessId(p.hProcess);
+  end if;
+  p.tree = tree;
+  if tree then
+    p.job = _pWinJob(p.hProcess);
+    if p.job = 0 then p.tree = false; end if;
+  end if;
+  _pState.resumeThread(p.hThread);
+  _pWinClose(p.hThread);
+  p.hThread = 0;
+  p.inH = sin[0];
+  p.outH = pout[0];
+  p.errH = perr[0];
+  p.inData = _pByteData(input);
+  _pWinClose(sin[1]); _pWinClose(pout[1]); _pWinClose(perr[1]);
+  result = p;
+end fun;
 
 fun _pRunWin(name, args, opts)
   var input = _pOpt(opts, 'stdin');
@@ -1362,7 +1683,11 @@ fun _pRunWin(name, args, opts)
   var p = _PWin();
   p.hProcess = _pPtrAt(pi, 0);
   p.hThread = _pPtrAt(pi, _pState.ptrBytes);
-  if tree then p.job = _pWinJob(p.hProcess); end if;
+  p.tree = tree;
+  if tree then
+    p.job = _pWinJob(p.hProcess);
+    if p.job = 0 then p.tree = false; end if;
+  end if;
   if tree then _pState.resumeThread(p.hThread); end if;
   _pWinClose(p.hThread);
   p.hThread = 0;
@@ -1388,6 +1713,13 @@ class _PHandle()
     if this.closed then raise 'process: handle is closed'; end if;
     if s.eq(nil) then s = ''; end if;
     if s.type() <> 8 then raise 'process: write must be a string'; end if;
+    if _pState.isWindows then
+      if this.p.inH = 0 or this.p.closeIn then raise 'process: stdin is closed'; end if;
+      this.p.inData &= _pByteData(s);
+      this.p.writeStdin(false);
+      result = s.length();
+      return;
+    end if;
     if this.p.inFd < 0 or this.p.closeIn then raise 'process: stdin is closed'; end if;
     var old = _pState.signal(13, 1);
     try
@@ -1403,6 +1735,11 @@ class _PHandle()
     if this.closed then return; end if;
     if this.p.closeIn then result = true; return; end if;
     this.p.closeIn = true;
+    if _pState.isWindows then
+      this.p.writeStdin(false);
+      result = true;
+      return;
+    end if;
     var old = _pState.signal(13, 1);
     try
       this.p.writeStdin(false);
@@ -1454,7 +1791,11 @@ class _PHandle()
     if this.closed then return; end if;
     var whole = this.p.tree;
     if tree.eq(false) then whole = false; end if;
-    if not this.p.exited then _pUnixKill(this.p.pid, whole); end if;
+    if _pState.isWindows then
+      if not this.p.exited then this.p.killTree(whole); end if;
+    else
+      if not this.p.exited then _pUnixKill(this.p.pid, whole); end if;
+    end if;
     result = true;
   end fun;
 
@@ -1467,9 +1808,9 @@ class _PHandle()
 end class;
 
 class _ProcessApi()
-  // Streaming stdio for interactive children. Unix only for now: Windows
-  // still backs stdin with a temporary file, so it cannot support write/read
-  // back-and-forth without a second thread or overlapped named pipes.
+  // Streaming stdio for interactive children. Unix uses non-blocking pipes;
+  // Windows uses an overlapped named pipe for stdin so the single-threaded
+  // handle can write without blocking.
   fun start(name, args, opts)
     name = _pStr(name, 'name');
     if name = '' then raise 'process: name is required'; end if;
@@ -1477,7 +1818,10 @@ class _ProcessApi()
     _pCheckStartOpts(opts);
     _pBind();
     if _pState.isWindows then
-      raise 'process.start: streaming stdio is not supported on Windows';
+      var hw = _PHandle();
+      hw.p = _pWinSpawn(name, args, opts);
+      result = hw;
+      return;
     end if;
     var h = _PHandle();
     h.p = _pUnixSpawn(name, args, opts, nil);
