@@ -4,7 +4,7 @@
 > 本文只维护当前基线、优先级、技术债和发版门槛。
 > `art/notes/` 和 `known-issues/` 是维护者本地笔记，不在公开仓库；CI 只校验仓库内路径。
 >
-> 最近更新：2026-12-20
+> 最近更新：2026-12-25
 > 基线：Fun 9.5.10（tag `v9.5.10`）
 
 ## 0. 当前基线
@@ -31,7 +31,7 @@
 
 | ID | 事项 | 状态 | 优先级 | 验收 | 关联 |
 |---|---|---|---|---|---|
-| S-14 | Windows 交互式子进程 stdio | OPEN | P2 | `process.start` 的 Windows 实现：stdin 从临时文件改为重叠命名管道或独立写线程，提供与 Unix 相同的 write/read/poll/wait 语义 | `fun/lib/process.fun`，S-09 |
+| （空） | | | | | |
 
 ## 3. 以后 (LATER)
 
@@ -71,6 +71,7 @@
 
 | ID | 事项 | 状态 | 说明 |
 |---|---|---|---|
+| S-14 | Windows 交互式子进程 stdio | DONE | `process.start` 的 Windows 实现改用重叠命名管道承载 stdin：子进程继承读端，父进程持有可重叠写的服务端，未完成写由 `GetOverlappedResult` 轮询推进；stdout/stderr 仍是匿名管道，`write`/`closeStdin`/`read`/`readErr`/`poll`/`wait`/`kill` 与 Unix 句柄语义一致。`lib-process-test` 的 Windows 分支改为真实流式用例。`process.run` 仍用临时文件。 |
 | S-02 | jsbox 沙箱运行器 | DONE | `fun-jsbox` 为唯一沙箱边界；Linux seccomp-bpf、Windows Job Object、macOS sandbox profile、桥接与测试已交付。剩余拆 S-10/S-11。 |
 | S-09 | 流式/交互式子进程 stdio（Unix） | DONE | `process.start` 提供 `pid`/`write`/`closeStdin`/非阻塞 `read`/`readErr`/`poll`/`wait`/`kill`/`close`，含 stdin 背压与退出回收；Linux/macOS CI 通过。Windows 部分拆 S-14。 |
 | S-10 | jsbox 网络与挂载隔离 | DONE | `lib-jsbox` 在 Linux 默认经 bubblewrap `--unshare-all --ro-bind / /` 运行 worker，网络/PID/IPC/UTS/cgroup 命名空间加只读根；`isolation` 选项与 `sandbox.isolation` 报告、自动回退和测试已落地。剩余见 S-16。 |
@@ -121,6 +122,8 @@
 
 > 详细历史见 `CHANGELOG.md` 与 git；这里只留影响当前基线的里程碑。
 
+- 2026-12-25：`process.start` 在 Windows 用重叠命名管道实现流式 stdin（S-14 完成），
+  `write`/`closeStdin`/`poll`/`wait`/`kill` 与 Unix 同语义；`process.run` 仍用临时文件。
 - 2026-12-20：发布 9.5.10。新增 `lib-datetime`（UTC/偏移/IANA 时区）与 RFC 9557
   解析、`cron` 时区调度；`lib-icmp` 支持 Linux/macOS；`UUID7()` 同毫秒单调；
   `fun pack` 写入并校验 CRC32；`http-server` 支持 WebSocket 路由、RFC 7230

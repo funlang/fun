@@ -6,6 +6,13 @@
 
 ## [Unreleased]
 
+- `process.start` 现在支持 Windows。stdin 改用重叠命名管道
+  （`PIPE_ACCESS_OUTBOUND | FILE_FLAG_OVERLAPPED`）：子进程继承读端，句柄持有
+  写端，`write`/`closeStdin` 把字节排队，未完成的写经 `GetOverlappedResult`
+  推进，不会阻塞单线程泵。stdout/stderr 仍是匿名管道，
+  `poll`/`read`/`readErr`/`wait`/`kill` 与 Unix 句柄语义一致。
+  `process.run` 的 stdin 仍用临时文件。
+
 - `lib-zip` 新增公共 zip 容器层：读取中央目录、STORE 与 DEFLATE 条目、
   CRC32 校验、安全解包、ZIP64 读取，以及 STORE/DEFLATE 写入器。解包拒绝
   绝对路径、盘符、反斜杠、`.`/`..` 段，目标已存在时默认报错，

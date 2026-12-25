@@ -784,7 +784,7 @@ end if;
 
 调用会阻塞到子进程退出或超时。超时后终止子进程并等待，结果中
 `timedOut = true`、`ok = false`。实现使用单线程 stdio 泵，避免 stdout/stderr
-互相堵死；不创建语言级线程，也暂不支持流式/交互式 stdio。设置
+互相堵死；不创建语言级线程；交互式用法见下文的 `process.start`。设置
 `tree: true` 可连后代一起终止：Unix 把子进程放进独立进程组并给该组发信号，
 Windows 先挂起创建，加入带 `KILL_ON_JOB_CLOSE` 的 Job Object，再恢复运行。
 默认 `false` 只终止直接子进程，终端 Ctrl-C 的投递行为保持不变。若宿主禁止嵌套
@@ -792,13 +792,14 @@ Job 分配，`tree` 为 `false`，此时只终止直接子进程。设置 `outpu
 stderr 共用同一字节预算，超限会终止直接子进程并置 `outputExceeded = true`、
 `ok = false`。需要 shell 语法时显式调用
 `sh -c` / `cmd /c`。`process.run` 需要启用 FFI
-的构建。Windows v1 的 stdin 用临时文件承载（Unix 用管道）。命令、参数、`cwd`
+的构建。Windows 上 `process.run` 的 stdin 用临时文件承载（Unix 用管道），
+`process.start` 则用命名管道。命令、参数、`cwd`
 和临时路径经 UTF-8 转 UTF-16 后走宽字符 `CreateProcessW`/`CreateFileW`，
 非 ASCII 值可以保留；32 位 Unicode/Delphi 仍需人工验证。
 如果直接子进程退出后孙进程仍持有 stdout/stderr，v1 可能在短暂宽限期后停止读取，
 迟到输出可能丢失。
 
-Unix 上可用 `process.start(name[, args[, opts]])` 拿到不等待退出的流式句柄；
+可用 `process.start(name[, args[, opts]])` 拿到不等待退出的流式句柄；
 `opts` 只接受 `stdin`（初始数据）、`cwd`、`tree`。方法为 `pid()`、
 `write(s)`、`closeStdin()`、`read(n)`、`readErr(n)`、`poll(ms)`、
 `wait(timeout)`、`kill([tree])`、`close()`。`write` 把字节排入 stdin
@@ -807,8 +808,8 @@ Unix 上可用 `process.start(name[, args[, opts]])` 拿到不等待退出的流
 `read`/`readErr` 非阻塞；无数据或已到 EOF 时返回 `''`，用 `poll().exited`
 区分。`wait(timeout)` 关闭 stdin，读到退出或超时，返回与 `process.run`
 相同结构的对象（含剩余 `stdout`/`stderr`）。`close()` 对仍在运行的子进程
-发送 SIGKILL 并回收，可重复调用。句柄不是线程安全的；Windows 因 stdin 仍是
-临时文件而拒绝 `process.start`。
+发送 SIGKILL 并回收，可重复调用。句柄不是线程安全的。Windows 的 stdin
+使用重叠命名管道，`write` 不会阻塞单线程泵；stdout/stderr 仍是匿名管道。
 
 ## TOML
 

@@ -896,7 +896,7 @@ The call blocks until the child exits or the timeout expires. On timeout the
 child is terminated and waited for, and the result has `timedOut = true`
 and `ok = false`. The implementation uses a single-threaded stdio pump, so
 stdout and stderr cannot deadlock each other; it does not create language
-threads and does not provide streaming or interactive stdio yet. Set
+threads. For interactive use see `process.start` below. Set
 `tree: true` to terminate descendants too: Unix puts the child in its own
 process group and signals that group, and Windows creates the process
 suspended, assigns it to a Job Object with `KILL_ON_JOB_CLOSE`, then resumes
@@ -905,15 +905,16 @@ delivery is unchanged. If the host forbids nested job assignment, `tree` is
 `false` and only the direct child is terminated. When `output` is set, stdout and
 stderr share one byte budget; exceeding it terminates the direct child and
 sets `outputExceeded = true` and `ok = false`. Use `sh -c` / `cmd /c` explicitly
-when shell syntax is required. `process.run` needs an FFI-enabled build. On Windows
-v1 stdin is backed by a temporary file (Unix uses a pipe). Commands, arguments,
+when shell syntax is required. `process.run` needs an FFI-enabled build. On
+Windows `process.run` backs stdin with a temporary file (Unix uses a pipe);
+`process.start` uses a named pipe. Commands, arguments,
 `cwd`, and temporary paths go through the wide `CreateProcessW`/`CreateFileW`
 APIs after UTF-8 to UTF-16 conversion, so non-ASCII values are preserved; the
 32-bit Unicode/Delphi path remains manual. If a descendant keeps
 stdout/stderr open after the direct child exits, v1 may stop reading after a
 short grace period, so late descendant output can be lost.
 
-For interactive children on Unix, `process.start(name[, args[, opts]])`
+For interactive children, `process.start(name[, args[, opts]])`
 returns a streaming handle without waiting for exit. `opts` accepts only
 `stdin` (initial data), `cwd`, and `tree`. Handle methods: `pid()`,
 `write(s)`, `closeStdin()`, `read(n)`, `readErr(n)`, `poll(ms)`,
@@ -925,8 +926,8 @@ EOF was reached; use `poll().exited` to tell them apart. `wait(timeout)`
 closes stdin, drains until exit or timeout, and returns the same object as
 `process.run` (including leftover `stdout`/`stderr`). `close()` kills a child
 that is still running, reaps it, and is idempotent. A handle is not
-thread-safe, and Windows rejects `process.start` because its stdin still uses
-a temporary file.
+thread-safe. On Windows, stdin is an overlapped named pipe so `write` never
+blocks the single-threaded pump; stdout and stderr remain anonymous pipes.
 
 ## TOML
 
