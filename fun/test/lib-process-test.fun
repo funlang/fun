@@ -133,17 +133,9 @@ if win then
   var h3 = process.start('cmd.exe', ['/d', '/c', 'more']);
   ?. h3.read(4) = '';
   ?. h3.closeStdin();
-  var hx = false;
-  var hn = 0;
-  while hn < 100 and not hx do
-    var hev = h3.poll(100);
-    if hev.stdout then h3.read(65536); end if;
-    if hev.stderr then h3.readErr(65536); end if;
-    hx = hev.exited;
-    hn += 1;
-  end do;
-  ?. hx;
-  ?. h3.wait(1000).ok;
+  var hw = h3.wait(5000);
+  ?. hw.ok;
+  ?. hw.timedOut = false;
   bad = false;
   try
     h3.write('x');
