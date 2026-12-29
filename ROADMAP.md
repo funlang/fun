@@ -4,7 +4,7 @@
 > 本文只维护当前基线、优先级、技术债和发版门槛。
 > `art/notes/` 和 `known-issues/` 是维护者本地笔记，不在公开仓库；CI 只校验仓库内路径。
 >
-> 最近更新：2026-12-25
+> 最近更新：2026-12-29
 > 基线：Fun 9.5.10（tag `v9.5.10`）
 
 ## 0. 当前基线
@@ -31,12 +31,18 @@
 
 | ID | 事项 | 状态 | 优先级 | 验收 | 关联 |
 |---|---|---|---|---|---|
-| （空） | | | | | |
+| P-18 | Android 支持：嵌入与宿主 | OPEN | P1 | 交叉构建 arm64-v8a / armeabi-v7a 的运行时共享库与 JNI 薄桥；fun-ui 增 Android WebView 宿主，jCAL/jRET 走通，处理前后台与生命周期；真机跑通示例与 worker | fun-ui 仓库、`fun/lib` |
+| P-19 | iOS 支持：嵌入与宿主 | OPEN | P1 | 交叉构建 arm64 静态库/Framework 与 WKWebView 宿主；iOS 版只带解释器，关闭 TCC/JIT/内联汇编/裸内存并给出能力清单；真机验收 | fun-ui 仓库、`fun/lib` |
+| S-17 | 语言服务 (LSP) | OPEN | P1 | 复用解析器与本体，提供诊断、补全、悬停、跳转定义与函数签名；VS Code 与通用 LSP 客户端可用 | `fun/lib`、`ontology` |
+| S-18 | 包仓库与镜像 | OPEN | P2 | 给 `fun package` 加远端索引、搜索、发布、哈希与签名校验、可切换镜像；除 tidy 外仍不联网 | `docs/tooling.zh.md` |
+| S-19 | WebAssembly 目标 | OPEN | P2 | 产出 wasm32 解释器或先经 C 转译，提供最小宿主 API；浏览器跑通 JSON/FD 与 HTTP 客户端示例 | `src/core`、`fun/lib` |
 
 ## 3. 以后 (LATER)
 
 | ID | 事项 | 状态 | 优先级 | 验收 | 关联 |
 |---|---|---|---|---|---|
+| S-20 | 可选类型标注与检查 | OPEN | P3 | 不改变动态语义的注解语法与离线检查命令，覆盖函数签名、类字段与集合元素 | `fun/lib` |
+| S-21 | 解释器热点加速 | OPEN | P2 | 字节码/线程化分派或热点 JIT；JSON 解析、循环、FFI 调用基准有公开收益，语义回归不变 | `src/core` |
 | S-03 | `#!fun` 经 tcc 编译 | DEFERRED | P2 | 先做数值/字符串/函数/控制流子集，再做模块导入 | `art/notes/todo.md` |
 | S-05 | create-fun-app 脚手架 | OPEN | P3 | Fun 后端 + z-data 前端 + 一体发布 | `art/notes/todo.md` |
 | S-07 | funcally AI agent | OPEN | P3 | 基于沙箱、CLI、HTTP 的 agent | `art/notes/todo.md` |
@@ -122,6 +128,9 @@
 
 > 详细历史见 `CHANGELOG.md` 与 git；这里只留影响当前基线的里程碑。
 
+- 2026-12-29：补 2027 方向。NEXT 增 Android/iOS 支持（P-18/P-19）、LSP 语言服务
+  （S-17）、包仓库与镜像（S-18）、WebAssembly 目标（S-19）；LATER 增可选类型标注
+  与检查（S-20）、解释器热点加速（S-21）。
 - 2026-12-25：`process.start` 在 Windows 用重叠命名管道实现流式 stdin（S-14 完成），
   `write`/`closeStdin`/`poll`/`wait`/`kill` 与 Unix 同语义；`process.run` 仍用临时文件。
 - 2026-12-20：发布 9.5.10。新增 `lib-datetime`（UTC/偏移/IANA 时区）与 RFC 9557
