@@ -56,7 +56,6 @@
 | K-01 | 内核 | P3 | OPEN | H-09 `_eval` 的 `$@@` 整体重扫 | 本地 hazards 清单 |
 | K-02 | 内核 | P2 | OPEN | H-05 `div/mod 0` 抛 RTL `EDivByZero`，按兼容保留 | 本地 hazards 清单 |
 | K-03 | 内核 | P2 | OPEN | H-06 Delphi/32 位与 Int64 极值边界未复测 | 本地 hazards 清单 |
-| K-05 | 内核 | P3 | OPEN | `result` 由脚本手动初始化；重复调用会复用旧栈槽，新库入口需写 `result = nil` / `0` | `src/core/core.pas:1058`、`src/core/base.pas:980` |
 | D-02 | 数据 | P2 | OPEN | FD fixed-length binary 跨端退化为文本 | `art/notes/data-format-alignment.md` |
 | D-03 | 数据 | P2 | OPEN | 命名时区已改为读取宿主 TZif（不内置 tzdata）；Windows 无 IANA 树，仍只支持 UTC/local/固定偏移 | `fun/lib/lib-datetime.fun`，D-02 |
 | D-05 | 数据 | P3 | OPEN | FD/JSON 其余低风险一致性项 | `art/notes/data-format-alignment.md` |
@@ -114,6 +113,7 @@
 | X-07 | `compile(inline: true)` 是词法内联 | WONTFIX | 可读写调用方状态；需要隔离时用非 inline 或传状态容器。 |
 | X-08 | `str.sha256()` 的 Pascal 内置实现 | DEFERRED | 正常构建走 libcrypto/CryptoAPI/CommonCrypto；纯 Fun 版正确但约 12 ms/KB。 |
 | P-10 | Linux aarch64 交叉产物补齐 regex/FFI | WONTFIX | 交叉产物只用于开发验证；正式发布用 CI 原生 linux-arm64。 |
+| X-09 | 函数出口 `result` 不自动初始化 | WONTFIX | 出口由程序员管理，不提供默认值，与参数入口缺省为 `nil` 不同；`result` 复用栈槽，函数入口需自行写 `result = nil` / `0`。 |
 
 ## 6. 发版检查
 
@@ -130,7 +130,8 @@
 
 - 2026-12-29：补 2027 方向。NEXT 增 Android/iOS 支持（P-18/P-19）、LSP 语言服务
   （S-17）、包仓库与镜像（S-18）、WebAssembly 目标（S-19）；LATER 增可选类型标注
-  与检查（S-20）、解释器热点加速（S-21）。
+  与检查（S-20）、解释器热点加速（S-21）。技术债 K-05 决定不自动初始化 `result`：
+  函数出口由程序员管理，不提供默认值，与参数入口缺省为 `nil` 不同（归入 X-09）。
 - 2026-12-25：`process.start` 在 Windows 用重叠命名管道实现流式 stdin（S-14 完成），
   `write`/`closeStdin`/`poll`/`wait`/`kill` 与 Unix 同语义；`process.run` 仍用临时文件。
 - 2026-12-20：发布 9.5.10。新增 `lib-datetime`（UTC/偏移/IANA 时区）与 RFC 9557

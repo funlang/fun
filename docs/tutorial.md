@@ -57,7 +57,8 @@ end fun;
 
 Types are dynamic: numbers, strings, lists, sets, functions and objects can all
 live in the same variable. Missing arguments are `nil`, and call sites may use
-named arguments:
+named arguments. Unlike argument entry, the exit has no default value: `result`
+is not initialized automatically and must be set by the programmer:
 
 ```fun
 fun greet(name, punct)
@@ -68,6 +69,9 @@ end fun;
 ?. greet('Fun');
 ?. greet(punct: '?', name: 'world');
 ```
+
+The `result` slot is reused across calls, so initialize it at function entry with
+`result = nil;` (or an explicit starting value).
 
 Go deeper: manual chapter 2 (variables) and chapter 3 (functions).
 
